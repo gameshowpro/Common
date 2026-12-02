@@ -57,18 +57,22 @@ public class RandomTriggerer
             _testSteps.Enqueue(new TriggerTestStep(inputTime.FireTime - previous, newReport));
             previous = inputTime.FireTime;
         }
-        AddRestoreStep(previous);
+        AddRestoreStep();
         SetTimerForNextStep();
 
         success = true;
         message = null;
     }
 
-    private void AddRestoreStep(TimeSpan lastStepTime)
+    /// <summary>How long after the last test edge the starting state is sent again.</summary>
+    public static readonly TimeSpan RestoreDelay = TimeSpan.FromSeconds(1);
+
+    private void AddRestoreStep()
     {
         if (!_testSteps.IsEmpty)
         {
-            _testSteps.Enqueue(new TriggerTestStep(lastStepTime + TimeSpan.FromSeconds(1), null));
+            // Each step's time is its delay after the step before it, so this is the delay after the last test edge.
+            _testSteps.Enqueue(new TriggerTestStep(RestoreDelay, null));
         }
     }
 
