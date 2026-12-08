@@ -15,6 +15,11 @@ internal class IncomingTriggerDeviceHeaderTemplateSelector : DataTemplateSelecto
 
     public override DataTemplate? SelectTemplate(object item, DependencyObject container)
     {
+        // A ContentPresenter asks before its content is bound, with a null item; there is nothing to key on yet.
+        if (item is null)
+        {
+            return IsOptional ? s_empty : null;
+        }
         if (container is FrameworkElement element)
         {
             string templateName = $"{GetTypeName(item.GetType())}.{Suffix}";
