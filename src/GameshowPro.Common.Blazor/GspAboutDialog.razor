@@ -5,7 +5,9 @@
 @* The About dialog: a native <dialog> (Escape, the dimmed backdrop, focus return to the opener and the page behind going
    inert come from the browser); gsp-dialog.js only opens it and closes it on a backdrop click. It reads the app's identity
    (GspAppInfo) and the runtime facts (GspRuntimeState) by injection, and opens when GspRuntimeState.RequestAbout is called
-   (the header's version pill, the footer's About link and GspAboutButton all do). *@
+   (the header's version pill, the footer's About link and GspAboutButton all do). GspRuntimeState.RequestAboutNotice opens it
+   by itself as a notice instead: the Notice content sits under the brand and the dismiss button is locked (a disabled "OK (n)"
+   counting down) until the lock ends. *@
 <dialog @ref="_dialog" class="gsp-dialog gsp-about" aria-labelledby="gsp-about-heading">
     <div class="gsp-dialog-body">
         <div class="gsp-about-brand">
@@ -21,6 +23,10 @@
                 }
             </div>
         </div>
+        @if (_isNotice && Notice is not null)
+        {
+            <div class="gsp-about-notice" tabindex="-1">@Notice</div>
+        }
         @if (Rows().Any())
         {
             <table class="gsp-kv">
@@ -56,7 +62,19 @@
         </div>
     </div>
     <form method="dialog" class="gsp-dialog-foot">
-        <button type="submit" class="gsp-button" autofocus>Close</button>
+        @if (_locked)
+        {
+            @* Not a live region: the countdown must not be announced every second. *@
+            <button type="button" class="gsp-button" disabled>OK (@RemainingSeconds)</button>
+        }
+        else if (_isNotice)
+        {
+            <button type="submit" class="gsp-button">OK</button>
+        }
+        else
+        {
+            <button type="submit" class="gsp-button" autofocus>Close</button>
+        }
     </form>
 </dialog>
 
@@ -70,10 +88,27 @@
     private string _buildText = "Build time unavailable";
     private bool _buildTimeRequested;
     private IJSObjectReference? _module;
+    private DotNetObjectReference<GspAboutDialog>? _self;
+    private TimeProvider _time = TimeProvider.System;
+    private bool _isNotice;
+    private bool _locked;
+    private bool _focusDismissPending;
+    private DateTimeOffset _lockEnd;
+    private CancellationTokenSource? _ticker;
 
     /// <summary>Product-specific extras shown after the links and the legal line.</summary>
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// Content shown directly under the brand block when the dialog is opened as a notice by
+    /// <see cref="GspRuntimeState.RequestAboutNotice"/>. A deliberate open does not show it.
+    /// </summary>
+    [Parameter]
+    public RenderFragment? Notice { get; set; }
+
+    // Whole seconds left, rounded up and never below 1 while still locked, so the button never reads 0.
+    private int RemainingSeconds => (int)Math.Max(1, Math.Ceiling((_lockEnd - _time.GetUtcNow()).TotalSeconds));
 
     private string Legal => string.Join(' ', new[] { _info?.Trademark, _info?.Copyright }.Where(t => !string.IsNullOrEmpty(t))).TrimEnd('.') + ".";
 
@@ -106,9 +141,12 @@
         _info = _services.GetService<GspAppInfo>();
         _state = _services.GetService<GspRuntimeState>();
         _localTime = _services.GetService<GspLocalTimeFormatter>();
+        _time = _services.GetService<TimeProvider>() ?? TimeProvider.System;
         if (_state is not null)
         {
             _state.AboutRequested += OnAboutRequested;
+            _state.AboutNoticeRequested += OnAboutNoticeRequested;
+            _state.AboutLockReleased += OnAboutLockReleased;
             _state.Changed += OnStateChanged;
             _state.SetAboutAvailable(true);
         }
@@ -116,6 +154,17 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_focusDismissPending && !_locked && _module is not null)
+        {
+            _focusDismissPending = false;
+            try
+            {
+                await _module.InvokeVoidAsync("focusDismiss", _dialog);
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
         // One attempt per instance: when the browser time zone is unavailable, retrying would repeat a failing interop call on every render.
         if (_buildTimeRequested || _localTime is null || _info?.BuildInstantUtc is not { } instant)
         {
@@ -138,15 +187,39 @@
 
     private void OnStateChanged() => _ = InvokeAsync(StateHasChanged);
 
-    private void OnAboutRequested() => _ = InvokeAsync(ShowAsync);
+    private void OnAboutRequested() => _ = InvokeAsync(() => ShowAsync());
+
+    private void OnAboutNoticeRequested(TimeSpan lockFor) => _ = InvokeAsync(() => ShowNoticeAsync(lockFor));
+
+    private void OnAboutLockReleased() => _ = InvokeAsync(EndLockAsync);
 
     /// <summary>Opens the dialog.</summary>
-    public async Task ShowAsync()
+    public Task ShowAsync() => ShowAsync(false);
+
+    private async Task ShowNoticeAsync(TimeSpan lockFor)
+    {
+        _isNotice = true;
+        StopTicker();
+        _locked = lockFor > TimeSpan.Zero;
+        if (_locked)
+        {
+            _lockEnd = _time.GetUtcNow() + lockFor;
+            StartTicker();
+        }
+        StateHasChanged();
+        // The notice and the locked button must be in the DOM before focus moves to the notice.
+        await Task.Yield();
+        await ShowAsync(_locked);
+    }
+
+    private async Task ShowAsync(bool locked)
     {
         try
         {
             _module ??= await _js.InvokeAsync<IJSObjectReference>("import", "./_content/GameshowPro.Common.Blazor/gsp-dialog.js");
-            await _module.InvokeVoidAsync("showModal", _dialog);
+            _self ??= DotNetObjectReference.Create(this);
+            await _module.InvokeVoidAsync("showModal", _dialog, locked, _self);
+            _state?.SetAboutOpen(true, _isNotice);
         }
         catch (JSDisconnectedException)
         {
@@ -154,14 +227,90 @@
         }
     }
 
+    /// <summary>Called by gsp-dialog.js when the dialog has closed and was not locked.</summary>
+    [JSInvokable]
+    public void OnDialogClosed()
+    {
+        bool wasNotice = _isNotice;
+        StopTicker();
+        _isNotice = false;
+        _locked = false;
+        _focusDismissPending = false;
+        StateHasChanged();
+        _state?.SetAboutOpen(false, wasNotice);
+    }
+
+    private void StartTicker()
+    {
+        CancellationTokenSource source = new();
+        _ticker = source;
+        _ = TickAsync(source.Token);
+    }
+
+    private void StopTicker()
+    {
+        _ticker?.Cancel();
+        _ticker?.Dispose();
+        _ticker = null;
+    }
+
+    // Wakes once a second, only while locked; the remaining time itself comes from the absolute end, so a late wake-up cannot drift.
+    private async Task TickAsync(CancellationToken token)
+    {
+        try
+        {
+            while (!token.IsCancellationRequested && _time.GetUtcNow() < _lockEnd)
+            {
+                await InvokeAsync(StateHasChanged);
+                await Task.Delay(TimeSpan.FromSeconds(1), _time, token);
+            }
+            if (!token.IsCancellationRequested)
+            {
+                await InvokeAsync(EndLockAsync);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private async Task EndLockAsync()
+    {
+        if (!_locked)
+        {
+            return;
+        }
+        StopTicker();
+        _locked = false;
+        try
+        {
+            if (_module is not null)
+            {
+                await _module.InvokeVoidAsync("setLocked", _dialog, false);
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        _focusDismissPending = true;
+        StateHasChanged();
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_state is not null)
         {
             _state.AboutRequested -= OnAboutRequested;
+            _state.AboutNoticeRequested -= OnAboutNoticeRequested;
+            _state.AboutLockReleased -= OnAboutLockReleased;
             _state.Changed -= OnStateChanged;
             _state.SetAboutAvailable(false);
         }
+        StopTicker();
+        _self?.Dispose();
         if (_module is not null)
         {
             try

@@ -28,7 +28,7 @@ else
 {
     <GspPageFooter>@FooterContent</GspPageFooter>
 }
-<GspAboutDialog>@AboutContent</GspAboutDialog>
+<GspAboutDialog Notice="AboutNotice">@AboutContent</GspAboutDialog>
 @if (ShowAboutButton)
 {
     <GspAboutButton />
@@ -64,6 +64,13 @@ else
     /// <summary>Product-specific extras at the end of the About dialog.</summary>
     [Parameter]
     public RenderFragment? AboutContent { get; set; }
+
+    /// <summary>
+    /// Content shown under the brand in the About dialog when the app opens it by itself with
+    /// <see cref="GspRuntimeState.RequestAboutNotice"/>; a deliberate open does not show it.
+    /// </summary>
+    [Parameter]
+    public RenderFragment? AboutNotice { get; set; }
 
     /// <summary>Forces a theme (<c>true</c> dark, <c>false</c> light); <c>null</c> (default) follows the OS.</summary>
     [Parameter]

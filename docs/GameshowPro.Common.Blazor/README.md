@@ -153,6 +153,32 @@ State.SetAboutRow("Inputs", "12");
 State.RequestAbout();             // opens the About dialog (the pill, the footer link and the button already do)
 ```
 
+#### An About notice the app opens by itself
+
+`RequestAboutNotice` opens the About dialog without the user asking and locks its dismiss button for a period. The
+dialog shows the shell's `AboutNotice` content directly under the brand; the button reads `OK (27)`, disabled, with
+the whole seconds left, then becomes `OK`. While locked, Escape (also a second press), a click on the backdrop and the
+browser's other close gestures do nothing. When it unlocks, focus moves to `OK` unless the user has moved it. A
+deliberate open (`RequestAbout`) is unchanged: it keeps `Close` and never shows the notice.
+
+```razor
+<GspAppShell>
+    <AboutNotice><p>This copy is unregistered. <a href="https://example.test/license">Get a license</a>.</p></AboutNotice>
+    @Body
+</GspAppShell>
+```
+
+```csharp
+State.AboutClosed += wasNotice => { /* wasNotice: it had been opened by RequestAboutNotice */ };
+State.RequestAboutNotice(TimeSpan.FromSeconds(30)); // opens locked for 30 s; if About is already open it becomes a locked notice
+State.ReleaseAboutLock();                           // ends the lock early
+bool open = State.AboutOpen;                        // true while the dialog is open, however it was opened
+```
+
+The countdown reads the injected `TimeProvider` if the app has registered one, else `TimeProvider.System`. It is not an
+ARIA live region, so a screen reader is not interrupted every second. `RequestAboutNotice` does nothing when no
+`GspAboutDialog` is on the page.
+
 ### Components
 
 All take their values from the registration; their parameters are optional overrides.

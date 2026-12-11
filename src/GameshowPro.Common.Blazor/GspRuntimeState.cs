@@ -22,6 +22,18 @@ public sealed class GspRuntimeState
     /// <summary>Raised by <see cref="RequestAbout"/>; <c>GspAboutDialog</c> opens on it.</summary>
     public event Action? AboutRequested;
 
+    /// <summary>
+    /// Raised after the About dialog closes. The argument is true when the dialog had been opened as a notice by
+    /// <see cref="RequestAboutNotice"/>, false when someone opened it deliberately.
+    /// </summary>
+    public event Action<bool>? AboutClosed;
+
+    /// <summary>Raised by <see cref="RequestAboutNotice"/>; <c>GspAboutDialog</c> opens as a notice on it.</summary>
+    internal event Action<TimeSpan>? AboutNoticeRequested;
+
+    /// <summary>Raised by <see cref="ReleaseAboutLock"/>; <c>GspAboutDialog</c> ends the lock on it.</summary>
+    internal event Action? AboutLockReleased;
+
     /// <summary>The server's host name, shown in the header (right) and the About table. <c>null</c> hides it.</summary>
     public string? HostName { get => _hostName; set => Set(ref _hostName, value); }
 
@@ -51,6 +63,9 @@ public sealed class GspRuntimeState
     /// <summary>True once a <c>GspAboutDialog</c> is on the page; the header pill and the footer link only act then.</summary>
     public bool AboutAvailable { get; private set; }
 
+    /// <summary>True while the About dialog is open, however it was opened.</summary>
+    public bool AboutOpen { get; private set; }
+
     /// <summary>Adds or replaces an extra About row.</summary>
     public void SetAboutRow(string label, string value)
     {
@@ -73,6 +88,31 @@ public sealed class GspRuntimeState
 
     /// <summary>Opens the About dialog, if one is on the page.</summary>
     public void RequestAbout() => AboutRequested?.Invoke();
+
+    /// <summary>
+    /// Opens the About dialog by itself as a notice (the app's <c>GspAppShell.AboutNotice</c> content is shown under the
+    /// brand) and locks its dismiss button for <paramref name="lockFor"/>: the button reads "OK" with the seconds left,
+    /// and Escape and a click on the backdrop do nothing until the time has passed or <see cref="ReleaseAboutLock"/> is
+    /// called. If the dialog is already open, it becomes a locked notice in place. Does nothing if no About dialog is on the
+    /// page. A zero or negative <paramref name="lockFor"/> opens the notice unlocked.
+    /// </summary>
+    public void RequestAboutNotice(TimeSpan lockFor) => AboutNoticeRequested?.Invoke(lockFor);
+
+    /// <summary>Ends the lock set by <see cref="RequestAboutNotice"/> early; the dialog can then be dismissed. Does nothing if it is not locked.</summary>
+    public void ReleaseAboutLock() => AboutLockReleased?.Invoke();
+
+    internal void SetAboutOpen(bool open, bool wasNotice)
+    {
+        if (AboutOpen == open)
+        {
+            return;
+        }
+        AboutOpen = open;
+        if (!open)
+        {
+            AboutClosed?.Invoke(wasNotice);
+        }
+    }
 
     internal void SetAboutAvailable(bool available)
     {
