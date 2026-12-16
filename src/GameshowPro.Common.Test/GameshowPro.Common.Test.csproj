@@ -3,6 +3,7 @@
     <When Condition="'$(Configuration)' == 'ReleaseWindows' OR '$(Configuration)' == 'DebugWindows'">
       <PropertyGroup>
         <TargetFrameworks>net11.0-windows</TargetFrameworks>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <DefineConstants>$(DefineConstants);WPF</DefineConstants>
       </PropertyGroup>
     </When>

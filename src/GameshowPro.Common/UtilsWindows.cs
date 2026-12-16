@@ -17,16 +17,7 @@ public static partial class Utils
         if (index > -1 && SizeWindowToScreen(wnd, index))
         {
             wnd.Show();
-            if (wnd is MahApps.Metro.Controls.MetroWindow mw)
-            {
-                mw.ShowTitleBar = false;
-                mw.ShowCloseButton = false;
-            }
-            else
-            {
-                wnd.WindowStyle = WindowStyle.None;
-            }
-            wnd.ResizeMode = ResizeMode.NoResize;
+            ApplyKioskChrome(wnd);
             if (!Debugger.IsAttached) //Too annoying otherwise
             {
                 wnd.Cursor = Cursors.None;
@@ -41,11 +32,36 @@ public static partial class Utils
         }
     }
 
+    internal static void ApplyKioskChrome(Window wnd)
+    {
+        if (wnd is MahApps.Metro.Controls.MetroWindow mw)
+        {
+            mw.SetCurrentValue(MahApps.Metro.Controls.MetroWindow.ShowTitleBarProperty, false);
+            mw.SetCurrentValue(MahApps.Metro.Controls.MetroWindow.ShowCloseButtonProperty, false);
+
+            // MahApps 3 keeps the native frame and glow when its title bar is hidden.
+            mw.SetCurrentValue(Window.WindowStyleProperty, WindowStyle.None);
+            mw.SetCurrentValue(MahApps.Metro.Controls.MetroWindow.GlowColorProperty, null);
+            mw.SetCurrentValue(MahApps.Metro.Controls.MetroWindow.NonActiveGlowColorProperty, null);
+            mw.SetCurrentValue(Window.ResizeModeProperty, ResizeMode.NoResize);
+            mw.SetCurrentValue(Control.PaddingProperty, default(Thickness));
+        }
+        else
+        {
+            wnd.WindowStyle = WindowStyle.None;
+            wnd.ResizeMode = ResizeMode.NoResize;
+        }
+    }
+
     public class WindowRestoreState
     {
         private Rectangle _rect;
         private readonly WindowStyle _style;
-        private readonly bool _useNone;
+        private readonly bool _showTitleBar;
+        private readonly bool _showCloseButton;
+        private readonly Color? _glowColor;
+        private readonly Color? _nonActiveGlowColor;
+        private readonly Thickness _padding;
         private readonly ResizeMode _mode;
         private readonly Cursor _cursor;
         private readonly bool _topMost;
@@ -53,30 +69,45 @@ public static partial class Utils
         internal WindowRestoreState(Window wnd)
         {
             _rect = new((int)wnd.Left, (int)wnd.Top, (int)wnd.Width, (int)wnd.Height);
+            _style = wnd.WindowStyle;
             _mode = wnd.ResizeMode;
             _cursor = wnd.Cursor;
             _topMost = wnd.Topmost;
             _taskBar = wnd.ShowInTaskbar;
             if (wnd is MahApps.Metro.Controls.MetroWindow mw)
             {
-                _useNone = mw.ShowTitleBar;
-            }
-            else
-            {
-                _style = wnd.WindowStyle;
+                _showTitleBar = mw.ShowTitleBar;
+                _showCloseButton = mw.ShowCloseButton;
+                _glowColor = mw.GlowColor;
+                _nonActiveGlowColor = mw.NonActiveGlowColor;
+                _padding = mw.Padding;
             }
         }
 
         internal void DoRestore(Window wnd)
         {
             wnd.SizeWindowToRect(_rect);
-            wnd.ResizeMode = _mode;
+            if (wnd is MahApps.Metro.Controls.MetroWindow)
+            {
+                wnd.SetCurrentValue(Window.ResizeModeProperty, _mode);
+            }
+            else
+            {
+                wnd.ResizeMode = _mode;
+            }
             wnd.Cursor = _cursor;
             wnd.Topmost = _topMost;
             wnd.ShowInTaskbar = _taskBar;
             if (wnd is MahApps.Metro.Controls.MetroWindow mw)
             {
-                mw.ShowTitleBar = _useNone;
+                mw.SetCurrentValue(MahApps.Metro.Controls.MetroWindow.ShowTitleBarProperty, _showTitleBar);
+                mw.SetCurrentValue(MahApps.Metro.Controls.MetroWindow.ShowCloseButtonProperty, _showCloseButton);
+                mw.SetCurrentValue(Window.WindowStyleProperty, _style);
+                mw.SetCurrentValue(MahApps.Metro.Controls.MetroWindow.GlowColorProperty, _glowColor);
+                mw.SetCurrentValue(MahApps.Metro.Controls.MetroWindow.NonActiveGlowColorProperty, _nonActiveGlowColor);
+
+                // ControlzEx can update padding as the window chrome changes.
+                mw.SetCurrentValue(Control.PaddingProperty, _padding);
             }
             else
             {

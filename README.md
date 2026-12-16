@@ -10,6 +10,8 @@ This library contains all classes and utilities which are available across platf
 
 [Details](docs/GameshowPro.Common/README.md).
 
+[Upgrading GameshowPro.Common](docs/GameshowPro.Common/upgrading.md).
+
 ## GameshowPro.Common.JsonNet
 A library to contain all functionality that requires a reference to `Newtonsoft.Json`.
 

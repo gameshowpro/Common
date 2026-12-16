@@ -4,6 +4,8 @@ Cross-platform shared library for common utilities, models, converters, and seri
 
 `GameshowPro.Common.Windows` is a special build and package that targets the `-windows` TPM of .NET and includes WPF and Windows-specific features.
 
+[Upgrading GameshowPro.Common](https://github.com/gameshowpro/Common/blob/main/docs/GameshowPro.Common/upgrading.md).
+
 # System.Text.Json
 `GameshowPro.Common` provides an implementation of (de)serialization around `System.Text.Json` adding features such as support for enhanced `JsonConstructor` behavior and `object` types serialized with type information.
 

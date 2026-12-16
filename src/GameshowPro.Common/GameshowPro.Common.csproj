@@ -90,10 +90,12 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(Configuration)' == 'ReleaseWindows' OR '$(Configuration)' == 'DebugWindows'">
-    <PackageReference Include="MahApps.Metro" Version="2.4.11" />
+    <PackageReference Include="MahApps.Metro" Version="3.0.0" />
     <PackageReference Include="MahApps.Metro.IconPacks" Version="6.2.1" />
     <PackageReference Include="Microsoft-WindowsAPICodePack-Shell" Version="1.1.5" />
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="11.0.0" />
+    <None Include="buildTransitive/GameshowPro.Common.Windows.targets"
+          Pack="true" PackagePath="buildTransitive/GameshowPro.Common.Windows.targets" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="GameshowPro.Common.Test" />

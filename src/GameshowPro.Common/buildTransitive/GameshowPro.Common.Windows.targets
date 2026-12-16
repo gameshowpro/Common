@@ -1,0 +1,18 @@
+<Project>
+  <Target Name="GameshowProCommonCheckMahAppsDictionaries"
+          BeforeTargets="MarkupCompilePass1"
+          Condition="'$(DesignTimeBuild)' != 'true' And
+                     '$(GameshowProCommonSkipMahAppsDictionaryCheck)' != 'true' And
+                     ('@(Page)' != '' Or '@(ApplicationDefinition)' != '')">
+    <ItemGroup>
+      <_GameshowProCommonXaml Include="@(Page->'%(FullPath)');@(ApplicationDefinition->'%(FullPath)')" />
+      <_GameshowProCommonXamlToCheck Include="@(_GameshowProCommonXaml->Distinct())" />
+    </ItemGroup>
+    <Error Code="GSPCOMMON001"
+           File="%(_GameshowProCommonXamlToCheck.FullPath)"
+           ContinueOnError="ErrorAndContinue"
+           Condition="Exists('%(_GameshowProCommonXamlToCheck.FullPath)') And
+                      $([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('%(_GameshowProCommonXamlToCheck.FullPath)')), '(?i)MahApps\.Metro;component/Styles/Controls\.[A-Za-z0-9]+\.xaml'))"
+           Text="MahApps.Metro 3 no longer ships individual style dictionaries, so this application would fail at startup. Merge pack://application:,,,/GameshowPro.Common;component/View/MahAppsHost.xaml or MahApps Styles/Controls.xaml instead (https://github.com/gameshowpro/Common/blob/main/docs/GameshowPro.Common/upgrading.md)." />
+  </Target>
+</Project>
