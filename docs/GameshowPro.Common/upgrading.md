@@ -46,7 +46,39 @@ An older dependency declared by another package does not cause the same failure.
 
 The application's build check cannot inspect compiled XAML. Update removed dictionary references in the library and rebuild it before upgrading the application.
 
-`GameshowPro.Soundling.Client.Wpf` 0.5.5 and earlier merge `Styles/Controls.TextBox.xaml` in the `EditableLabel` theme dictionary. The application starts, then throws `IOException` when it opens the first Soundling sound panel. If your application uses Soundling, upgrade to a Soundling release that removes this merge before taking Common 1.7.
+`GameshowPro.Soundling.Client.Wpf` 0.5.5 and earlier merge `Styles/Controls.TextBox.xaml` in the `EditableLabel` theme dictionary. The application starts, then throws `IOException` when it opens the first Soundling sound panel. If your application uses Soundling, upgrade to a Soundling release built for Common 1.7 before taking Common 1.7.
+
+### Custom control default styles
+
+A custom control's default style is the one in `Themes/Generic.xaml` or in a dictionary merged there. It must not be based on a MahApps style that sets `OverridesDefaultStyle`, because WPF rejects that setter in a default style, including one inherited through `BasedOn`. The project builds and passes the build check, then every instance of the control throws at run time:
+
+```text
+InvalidOperationException: Cannot set OverridesDefaultStyle property in the default Style.
+```
+
+When the control is created from XAML, this is the inner exception of a `XamlParseException`.
+
+MahApps.Metro 3.0.0 adds the setter to `MahApps.Styles.TextBox`, `MahApps.Styles.RichTextBox`, `MahApps.Styles.CalendarButton`, `MahApps.Styles.CalendarDayButton`, and the styles based on them. A default style based on one of these worked with 2.4.11 and fails now, so replacing a merge of `Styles/Controls.TextBox.xaml` with `Styles/Controls.xaml` is not enough for such a control. The MahApps `CheckBox`, `RadioButton`, `ListView`, `ContextMenu`, `ScrollBar`, and `ToolBar` styles already set it in 2.4.11. `MahApps.Styles.Button` does not set it.
+
+Remove `BasedOn` from the default style and set what the control needs in the style itself, with `DynamicResource` for MahApps resources so that no merged dictionary is needed:
+
+```xml
+<Style TargetType="{x:Type local:MyTextBox}">
+    <Setter Property="Background" Value="{DynamicResource MahApps.Brushes.Control.Background}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.TextBox.Border}" />
+    <Setter Property="CaretBrush" Value="{DynamicResource MahApps.Brushes.Text}" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource MahApps.Brushes.Highlight}" />
+    <Setter Property="ContextMenu" Value="{DynamicResource MahApps.TextBox.ContextMenu}" />
+    <Setter Property="Validation.ErrorTemplate" Value="{DynamicResource MahApps.Templates.ValidationError}" />
+    <Setter Property="Template">
+        <!-- The control's own template. -->
+    </Setter>
+</Style>
+```
+
+The style must set `Template` if it took the template from the MahApps style. A control with its own default style key and no `Template` setter has no template and draws nothing.
+
+This applies only to default styles. An implicit style in application resources, or a style applied with `Style=`, can still be based on these MahApps styles.
 
 ### Kiosk windows
 
