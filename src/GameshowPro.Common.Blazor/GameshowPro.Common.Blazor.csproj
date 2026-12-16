@@ -40,10 +40,10 @@
     <None Include="..\..\resources\gameshowpro-icon.png" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.0.1" />
     <!-- MudBlazor is the standard component library for the GameshowPro web tier; pinned to the
          lowest version among current consumers so apps float it upward, never downward. -->
-    <PackageReference Include="MudBlazor" Version="9.14.0" />
+    <PackageReference Include="MudBlazor" Version="9.16.0" />
     <PackageReference Include="Nerdbank.GitVersioning" Version="3.10.94">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

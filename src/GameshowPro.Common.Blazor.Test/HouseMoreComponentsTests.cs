@@ -295,7 +295,7 @@ public class HouseMoreComponentsTests
 
         public string[] FocusCalls => [.. Context.JSInterop.Invocations
             .Select(call => call.Identifier)
-            .Where(id => id is "mudElementRef.focusFirst" or "mudElementRef.focusLast" or "Blazor._internal.domWrapper.focus")];
+            .Where(id => id is "mudElementRef.focusInitial" or "mudElementRef.focusFirst" or "mudElementRef.focusLast" or "Blazor._internal.domWrapper.focus")];
 
         public ValueTask DisposeAsync() => Context.DisposeAsync();
     }
@@ -308,7 +308,10 @@ public class HouseMoreComponentsTests
         Task<bool> answer = f.Dialogs.InvokeAsync(() => GspConfirmDialog.Ask(f.Service, "Delete page", "Delete 'x'?", "Delete"));
         f.Dialogs.WaitForAssertion(() => Assert.IsNotEmpty(f.Dialogs.FindAll("[data-testid=confirm-dialog]")));
 
-        f.Dialogs.WaitForAssertion(() => Assert.Contains("mudElementRef.focusFirst", f.FocusCalls));
+        // MudBlazor 9.16 asks for the first child with focusInitial, which focuses the first tabbable element unless the
+        // dialog marks another element with data-mud-initial-focus.
+        f.Dialogs.WaitForAssertion(() => Assert.Contains("mudElementRef.focusInitial", f.FocusCalls));
+        Assert.IsEmpty(f.Dialogs.FindAll("[data-mud-initial-focus]"));
         Assert.DoesNotContain("mudElementRef.focusLast", f.FocusCalls);
         Assert.AreSequenceEqual<string?>(["confirm-cancel", "confirm-yes"], f.Dialogs.FindAll(".mud-dialog-actions button").Select(b => b.GetAttribute("data-testid")));
         Assert.AreEqual("Cancel", f.Dialogs.Find("[data-testid=confirm-cancel]").TextContent.Trim());
