@@ -36,15 +36,27 @@ public static partial class Utils
     {
         if (wnd is MahApps.Metro.Controls.MetroWindow mw)
         {
-            mw.SetCurrentValue(MahApps.Metro.Controls.MetroWindow.ShowTitleBarProperty, false);
-            mw.SetCurrentValue(MahApps.Metro.Controls.MetroWindow.ShowCloseButtonProperty, false);
+            SetLocalValue(MahApps.Metro.Controls.MetroWindow.ShowTitleBarProperty, false);
+            SetLocalValue(MahApps.Metro.Controls.MetroWindow.ShowCloseButtonProperty, false);
 
             // MahApps 3 keeps the native frame and glow when its title bar is hidden.
-            mw.SetCurrentValue(Window.WindowStyleProperty, WindowStyle.None);
-            mw.SetCurrentValue(MahApps.Metro.Controls.MetroWindow.GlowColorProperty, null);
-            mw.SetCurrentValue(MahApps.Metro.Controls.MetroWindow.NonActiveGlowColorProperty, null);
-            mw.SetCurrentValue(Window.ResizeModeProperty, ResizeMode.NoResize);
-            mw.SetCurrentValue(Control.PaddingProperty, default(Thickness));
+            SetLocalValue(Window.WindowStyleProperty, WindowStyle.None);
+            SetLocalValue(MahApps.Metro.Controls.MetroWindow.GlowColorProperty, null);
+            SetLocalValue(MahApps.Metro.Controls.MetroWindow.NonActiveGlowColorProperty, null);
+            SetLocalValue(Window.ResizeModeProperty, ResizeMode.NoResize);
+            // Maximizing with native caption buttons can add top padding even without a glow.
+            SetLocalValue(MahApps.Metro.Controls.MetroWindow.UseNativeCaptionButtonsProperty, false);
+            SetLocalValue(Control.PaddingProperty, default(Thickness));
+
+            void SetLocalValue(DependencyProperty property, object? value)
+            {
+                // A two-way binding can write the kiosk value back to its source.
+                if (BindingOperations.IsDataBound(mw, property))
+                {
+                    BindingOperations.ClearBinding(mw, property);
+                }
+                mw.SetValue(property, value);
+            }
         }
         else
         {
@@ -57,10 +69,14 @@ public static partial class Utils
     {
         private Rectangle _rect;
         private readonly WindowStyle _style;
-        private readonly bool _showTitleBar;
-        private readonly bool _showCloseButton;
-        private readonly Color? _glowColor;
-        private readonly Color? _nonActiveGlowColor;
+        private readonly object? _localStyle;
+        private readonly object? _localMode;
+        private readonly object? _localShowTitleBar;
+        private readonly object? _localShowCloseButton;
+        private readonly object? _localGlowColor;
+        private readonly object? _localNonActiveGlowColor;
+        private readonly object? _localNativeButtons;
+        private readonly object? _localPadding;
         private readonly Thickness _padding;
         private readonly ResizeMode _mode;
         private readonly Cursor _cursor;
@@ -76,11 +92,21 @@ public static partial class Utils
             _taskBar = wnd.ShowInTaskbar;
             if (wnd is MahApps.Metro.Controls.MetroWindow mw)
             {
-                _showTitleBar = mw.ShowTitleBar;
-                _showCloseButton = mw.ShowCloseButton;
-                _glowColor = mw.GlowColor;
-                _nonActiveGlowColor = mw.NonActiveGlowColor;
+                _localStyle = ReadLocal(Window.WindowStyleProperty);
+                _localMode = ReadLocal(Window.ResizeModeProperty);
+                _localShowTitleBar = ReadLocal(MahApps.Metro.Controls.MetroWindow.ShowTitleBarProperty);
+                _localShowCloseButton = ReadLocal(MahApps.Metro.Controls.MetroWindow.ShowCloseButtonProperty);
+                _localGlowColor = ReadLocal(MahApps.Metro.Controls.MetroWindow.GlowColorProperty);
+                _localNonActiveGlowColor = ReadLocal(MahApps.Metro.Controls.MetroWindow.NonActiveGlowColorProperty);
+                _localNativeButtons = ReadLocal(MahApps.Metro.Controls.MetroWindow.UseNativeCaptionButtonsProperty);
+                _localPadding = ReadLocal(Control.PaddingProperty);
                 _padding = mw.Padding;
+
+                // ReadLocalValue also returns a value applied with SetCurrentValue, which is how ControlzEx applies Padding.
+                object ReadLocal(DependencyProperty property)
+                    => DependencyPropertyHelper.GetValueSource(mw, property).BaseValueSource == BaseValueSource.Local
+                        ? mw.ReadLocalValue(property)
+                        : DependencyProperty.UnsetValue;
             }
         }
 
@@ -89,7 +115,7 @@ public static partial class Utils
             wnd.SizeWindowToRect(_rect);
             if (wnd is MahApps.Metro.Controls.MetroWindow)
             {
-                wnd.SetCurrentValue(Window.ResizeModeProperty, _mode);
+                RestoreLocalValue(Window.ResizeModeProperty, _localMode);
             }
             else
             {
@@ -98,20 +124,51 @@ public static partial class Utils
             wnd.Cursor = _cursor;
             wnd.Topmost = _topMost;
             wnd.ShowInTaskbar = _taskBar;
-            if (wnd is MahApps.Metro.Controls.MetroWindow mw)
+            if (wnd is MahApps.Metro.Controls.MetroWindow)
             {
-                mw.SetCurrentValue(MahApps.Metro.Controls.MetroWindow.ShowTitleBarProperty, _showTitleBar);
-                mw.SetCurrentValue(MahApps.Metro.Controls.MetroWindow.ShowCloseButtonProperty, _showCloseButton);
-                mw.SetCurrentValue(Window.WindowStyleProperty, _style);
-                mw.SetCurrentValue(MahApps.Metro.Controls.MetroWindow.GlowColorProperty, _glowColor);
-                mw.SetCurrentValue(MahApps.Metro.Controls.MetroWindow.NonActiveGlowColorProperty, _nonActiveGlowColor);
+                bool paddingWasUnset = _localPadding == DependencyProperty.UnsetValue;
+                if (paddingWasUnset)
+                {
+                    RestoreLocalValue(Control.PaddingProperty, _localPadding);
+                }
 
-                // ControlzEx can update padding as the window chrome changes.
-                mw.SetCurrentValue(Control.PaddingProperty, _padding);
+                RestoreLocalValue(MahApps.Metro.Controls.MetroWindow.ShowTitleBarProperty, _localShowTitleBar);
+                RestoreLocalValue(MahApps.Metro.Controls.MetroWindow.ShowCloseButtonProperty, _localShowCloseButton);
+                RestoreLocalValue(Window.WindowStyleProperty, _localStyle);
+                RestoreLocalValue(MahApps.Metro.Controls.MetroWindow.UseNativeCaptionButtonsProperty, _localNativeButtons);
+                RestoreLocalValue(MahApps.Metro.Controls.MetroWindow.GlowColorProperty, _localGlowColor);
+                RestoreLocalValue(MahApps.Metro.Controls.MetroWindow.NonActiveGlowColorProperty, _localNonActiveGlowColor);
+
+                if (paddingWasUnset)
+                {
+                    // ControlzEx only recalculates padding on some chrome changes, so apply what it had, the way it does.
+                    wnd.SetCurrentValue(Control.PaddingProperty, _padding);
+                }
+                else
+                {
+                    // The chrome callbacks above can change padding.
+                    RestoreLocalValue(Control.PaddingProperty, _localPadding);
+                }
             }
             else
             {
                 wnd.WindowStyle = _style;
+            }
+
+            void RestoreLocalValue(DependencyProperty property, object? value)
+            {
+                if (value == DependencyProperty.UnsetValue)
+                {
+                    wnd.ClearValue(property);
+                }
+                else if (value is BindingExpressionBase bindingExpression)
+                {
+                    _ = BindingOperations.SetBinding(wnd, property, bindingExpression.ParentBindingBase);
+                }
+                else
+                {
+                    wnd.SetValue(property, value);
+                }
             }
         }
     }

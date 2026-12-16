@@ -19,7 +19,9 @@ Before upgrading, the merged dictionaries might look like this.
 </ResourceDictionary.MergedDictionaries>
 ```
 
-Keep the `Controls.FlatButton.xaml` line while using Common versions earlier than 1.7. Make the following change when you upgrade to 1.7, because the flat button style is now included in `Styles/Controls.xaml`.
+If your application gets Common only through another package, it stays on the Common version that package declares and on MahApps.Metro 2.4.11. Keep the `Controls.FlatButton.xaml` line until that package is updated or your application references `GameshowPro.Common.Windows` 1.7 directly.
+
+Make the following change when you upgrade to 1.7, because the flat button style is now included in `Styles/Controls.xaml`.
 
 ```xml
 <ResourceDictionary.MergedDictionaries>
@@ -32,19 +34,25 @@ A reference to the removed dictionary can cause `IOException: Cannot locate reso
 
 ### Build check
 
-The check comes from the NuGet package and only scans those XAML items. A project reference to Common and URIs in C# test strings are outside its scope. Set `GameshowProCommonSkipMahAppsDictionaryCheck` to `true` in the consuming project to skip the check.
+The check comes from the NuGet package and only scans those XAML items. It reads the XAML text, so it also reports a merge inside an XML comment. A project reference to Common and URIs in C# test strings are outside its scope. Set `GameshowProCommonSkipMahAppsDictionaryCheck` to `true` in the consuming project to skip the check.
 
 ### ControlzEx dependency
 
-If restore reports `NU1605` because a direct ControlzEx reference pins a version below 7.0.4, remove the pin if the project can use the transitive dependency or raise it to at least 7.0.4. If an older package still brings in a lower ControlzEx version, a direct 7.0.4 reference can resolve the downgrade until that package is updated.
+If a project directly references ControlzEx below 7.0.4 alongside Common 1.7, restore fails with `NU1605`. Remove the direct reference if it is unnecessary or raise it to at least 7.0.4.
+
+An older dependency declared by another package does not cause the same failure. `GameshowPro.Mdns.Windows` 1.1.4 declares ControlzEx 5.0.2, and NuGet resolves 7.0.4 without a warning. If restore does report `NU1605` or `NU1608`, try a direct reference to ControlzEx 7.0.4.
 
 ### Libraries that ship compiled XAML
 
-Update removed dictionary references in any library that ships compiled XAML. Rebuild and release the library before the application upgrade or ship both updates together, because the application's build check cannot inspect those references in compiled XAML.
+The application's build check cannot inspect compiled XAML. Update removed dictionary references in the library and rebuild it before upgrading the application.
+
+`GameshowPro.Soundling.Client.Wpf` 0.5.5 and earlier merge `Styles/Controls.TextBox.xaml` in the `EditableLabel` theme dictionary. The application starts, then throws `IOException` when it opens the first Soundling sound panel. If your application uses Soundling, upgrade to a Soundling release that removes this merge before taking Common 1.7.
 
 ### Kiosk windows
 
 If you use `SetAsKiosk` directly or through `AppBase`, no kiosk changes are needed. If you manage kiosk chrome yourself, set `WindowStyle` to `None`, set both `GlowColor` and `NonActiveGlowColor` to `null`, set `ResizeMode` to `NoResize`, and set `Padding` to zero. Hiding the title bar alone leaves the native frame and glow in MahApps.Metro 3.
+
+Set these values locally because a theme change can override `SetCurrentValue` and bring back the glow. Set `UseNativeCaptionButtons` to `false` to prevent top padding when maximized.
 
 ### Normal windows
 
@@ -54,6 +62,12 @@ The default `BorderThickness` changes from 1 to 0, and Windows 11 rounds the cor
 
 ### MahApps.Metro API changes
 
+- `IgnoreTaskbarOnMaximize`, `KeepBorderOnMaximize`, `ResizeBorderThickness`, `ShowMinButton`, and `ShowMaxRestoreButton` moved from `MetroWindow` to `ControlzEx.WindowChromeWindow`. Existing XAML and C# usage is unaffected. The default `MetroWindow.WindowStyle` changed from `None` to `SingleBorderWindow`.
+- `NumericUpDown` members moved to `NumericUpDownBase` and `NumericUpDownBase<T>`. Template part names are unchanged, and `NumericUpDown.ChangeValueOnTextChanged` was removed.
+- `ShowDialogExternally` and `ShowModalDialogExternally` were removed. `IDialogCoordinator` gained members that its implementers must add.
+- `TextBoxHelper.IsWaitingForData`, `TextBoxHelper.TextButton`, `TextBoxHelper.IsClearTextButtonBehaviorEnabled`, and `FlyoutTheme.Accent` were removed. `RangeSlider.MinRangeWidth` and the `Utils` class are obsolete.
+- `IsNullConverter.Instance` changed from a property to a field, and `{x:Static}` still resolves it. The `BindableResourceBehavior`, `BorderlessWindowBehavior`, `WinApiHelper`, and `MetroTabItemCloseButtonWidthConverter` types were removed.
+- The `MahApps.Styles.Button.MetroSquare`, `MahApps.Styles.Button.MetroSquare.Accent`, `MahApps.Styles.ContentControl.PathIcon`, `MahApps.Styles.TextBox.Button`, `MahApps.Styles.PasswordBox.Button`, `MahApps.Styles.PasswordBox.Button.Revealed`, and `MahApps.Styles.RichTextBox.Button` style keys were removed.
 - `GlowBrush` and `NonActiveGlowBrush` were removed. Use the nullable `Color` properties `GlowColor` and `NonActiveGlowColor` on `ControlzEx.WindowChromeWindow`.
 - `TryToBeFlickerFree` and `UseNoneWindowStyle` were removed.
 - `ClipBorder` and `ControlsHelper.FocusBorderThickness` are obsolete.

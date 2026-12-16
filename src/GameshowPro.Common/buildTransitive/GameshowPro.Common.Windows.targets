@@ -1,3 +1,5 @@
+<!-- Checks WPF XAML for removed MahApps dictionaries before markup compilation.
+     NuGet imports this target for direct and transitive GameshowPro.Common.Windows consumers. -->
 <Project>
   <Target Name="GameshowProCommonCheckMahAppsDictionaries"
           BeforeTargets="MarkupCompilePass1"
