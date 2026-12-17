@@ -58,8 +58,8 @@
     public string? ProductName { get; set; }
 
     /// <summary>
-    /// Overrides the text of the version pill. By default it is the platform (when the app set one in
-    /// <see cref="GspRuntimeState"/>) followed by the app's public version, for example <c>Windows 1.2.3</c>.
+    /// Overrides the version pill text verbatim. By default it is the platform (when the app set one in
+    /// <see cref="GspRuntimeState"/>) followed by the formatted public version, for example <c>Windows v1.2.3</c>.
     /// </summary>
     [Parameter]
     public string? Version { get; set; }
@@ -110,7 +110,7 @@
             {
                 return Version;
             }
-            string version = _info?.Version ?? "";
+            string version = GspVersionText.Display(_info?.Version);
             return string.IsNullOrEmpty(_state?.Platform) ? version : (_state.Platform + " " + version).Trim();
         }
     }

@@ -19,7 +19,7 @@
     [Parameter]
     public string? ProductName { get; set; }
 
-    /// <summary>Overrides the version text (default: the app's public version). Omitted when empty.</summary>
+    /// <summary>Overrides the version text verbatim. Defaults to the formatted public version, such as <c>v1.2.3</c>. Omitted when empty.</summary>
     [Parameter]
     public string? Version { get; set; }
 
@@ -41,7 +41,7 @@
 
     private string EffectiveProductName => ProductName ?? _info?.ProductName ?? "";
 
-    private string? EffectiveVersion => Version ?? _info?.Version;
+    private string EffectiveVersion => Version ?? GspVersionText.Display(_info?.Version);
 
     private string EffectiveCopyright => Copyright ?? _info?.Copyright ?? GspAppInfo.DefaultCopyright;
 

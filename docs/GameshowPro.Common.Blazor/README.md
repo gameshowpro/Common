@@ -144,7 +144,7 @@ Inject it and set what you learn; the header, footer and About dialog re-render:
 
 ```csharp
 State.HostName = "fm01-106";      // right side of the header, About table
-State.Platform = "ESP32";         // header pill reads "ESP32 1.2.3", About table
+State.Platform = "ESP32";         // header pill reads "ESP32 v1.2.3", About table
 State.Connection = RemoteServiceStates.Connected;  // header pill: Connected (ok) / Reconnecting = Warning (warn) / Disconnected (bad); null hides it
 State.ConnectionTitle = "Disconnected from service"; // optional shell overlay title; null uses the product-based default
 State.ConnectionDetail = "Retrying (attempt 2)";     // optional shell overlay detail line
@@ -182,6 +182,7 @@ ARIA live region, so a screen reader is not interrupted every second. `RequestAb
 ### Components
 
 All take their values from the registration; their parameters are optional overrides.
+Use `GspVersionText.Display(version)` for standalone versions such as `v1.2.3`. Leave numbers bare after a “Version” label and keep machine-readable values unchanged.
 
 - **`GspAppShell`**: the whole frame, or just its providers, About UI and overlay with `ShowHeader="false"` and
   `WrapContent="false"` (see above).
@@ -193,7 +194,7 @@ All take their values from the registration; their parameters are optional overr
   after the brand, suitable for a back button or page title; `ChildContent` appears on the right after status. The
   leading slot and right actions wrap on narrow screens. Set `--gsp-header-z` on the header to change its stacking
   level (default 20).
-- **`GspPageFooter`**: `Product version, © 2026 Barjonas LLC` and an About link (in the shell only with `o.ShowFooter = true`).
+- **`GspPageFooter`**: `Product v1.2.3, © 2026 Barjonas LLC` and an About link (in the shell only with `o.ShowFooter = true`).
 - **`GspAboutButton`**: the small round button fixed at the bottom left (`o.ShowAboutButton = false` hides it).
 - **`GspAboutDialog`**: a native `<dialog>`: Escape and a click on the backdrop close it, focus returns to whatever opened
   it. It shows the logo, name and tagline, a table of the version, browser-local build time (when available), host, platform and the app's extra rows, the

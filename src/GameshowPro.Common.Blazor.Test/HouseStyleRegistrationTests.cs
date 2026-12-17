@@ -72,7 +72,7 @@ public partial class HouseStyleRegistrationTests
         IRenderedComponent<GspAppHeader> header = context.Render<GspAppHeader>();
         Assert.AreEqual("GameshowPro.Common.Blazor.Test", header.Find("h1.gsp-app-name").TextContent);
         Assert.AreEqual("images/app-icon.svg", header.Find("img.gsp-app-icon").GetAttribute("src"));
-        Assert.AreEqual("ESP32 1.2.3", header.Find(".gsp-pill.gsp-version").TextContent);
+        Assert.AreEqual("ESP32 v1.2.3", header.Find(".gsp-pill.gsp-version").TextContent);
         string? versionTitle = header.Find(".gsp-pill.gsp-version").GetAttribute("title");
         Assert.IsNotNull(versionTitle);
         Assert.AreEqual("Build time unavailable", versionTitle, "the browser zone is unavailable in this test host");
@@ -95,7 +95,26 @@ public partial class HouseStyleRegistrationTests
         header.WaitForAssertion(() => Assert.IsEmpty(header.FindAll(".gsp-connection")));
 
         IRenderedComponent<GspPageFooter> footer = context.Render<GspPageFooter>();
-        Assert.AreEqual("GameshowPro.Common.Blazor.Test 1.2.3, © 2026 Barjonas LLC", footer.Find("footer span").TextContent);
+        Assert.AreEqual("GameshowPro.Common.Blazor.Test v1.2.3, © 2026 Barjonas LLC", footer.Find("footer span").TextContent);
+    }
+
+    [TestMethod]
+    public async Task Header_formats_a_default_version_without_a_platform()
+    {
+        await using BunitContext context = CreateContext(o => o.Version = "1.2.3");
+        IRenderedComponent<GspAppHeader> header = context.Render<GspAppHeader>();
+        Assert.AreEqual("v1.2.3", header.Find(".gsp-pill.gsp-version").TextContent);
+    }
+
+    [TestMethod]
+    public async Task Header_and_footer_keep_explicit_version_overrides_verbatim()
+    {
+        const string version = "  Release Candidate  ";
+        await using BunitContext context = CreateContext();
+        IRenderedComponent<GspAppHeader> header = context.Render<GspAppHeader>(p => p.Add(x => x.Version, version));
+        IRenderedComponent<GspPageFooter> footer = context.Render<GspPageFooter>(p => p.Add(x => x.Version, version));
+        Assert.AreEqual(version, header.Find(".gsp-pill.gsp-version").TextContent);
+        Assert.AreEqual("GameshowPro.Common.Blazor.Test " + version + ", © 2026 Barjonas LLC", footer.Find("footer span").TextContent);
     }
 
     [TestMethod]
@@ -181,6 +200,16 @@ public partial class HouseStyleRegistrationTests
 
         await context.DisposeComponentsAsync();
         Assert.IsFalse(state.AboutAvailable);
+    }
+
+    [TestMethod]
+    public async Task About_version_row_keeps_the_full_version_bare()
+    {
+        await using BunitContext context = CreateContext();
+        context.Services.AddSingleton(new GspAppInfo { FullVersion = "1.2.3-beta+abc" });
+        IRenderedComponent<GspAboutDialog> dialog = context.Render<GspAboutDialog>();
+        Assert.AreEqual("Version", dialog.Find(".gsp-kv th").TextContent);
+        Assert.AreEqual("1.2.3-beta+abc", dialog.Find(".gsp-kv td").TextContent);
     }
 
     [TestMethod]
