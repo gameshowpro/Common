@@ -149,11 +149,27 @@ builder.Services.AddSignalR().AddMessagePackProtocol(HubOptions);
 
 Common's MessagePack support works in Native AOT and trimmed applications. Use `GspMessagePack.AotOptions`, or `CreateAotOptions(...)` with your factories, which are built on `MessagePackFormatterFactory.DefaultAot`. The JIT members (`Options`, `CreateOptions`, `CreateTypelessOptions` and the matching resolver and factory methods) carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, so the trimming and AOT analyzers report a call to them. Under `DefaultAot`, a type used only as the root of a call, such as `List<Person>`, needs `[MessagePackSerializable(typeof(List<Person>))]` on a partial class. Typeless and types without attributes are not available on Native AOT.
 
+### Trimming and AOT annotations
+
 Common 1.x hid its own trimming and AOT warnings. Common 2.0 reports them on the members that need reflection, so a trimmed or Native AOT application now gets a warning where it calls one of these. An application that does not trim or publish for Native AOT sees no change.
 
 - `SystemTextJsonUtils.DefaultJsonSerializerOptions`, `SystemTextJsonUtils.Persistence`, `TypedObjectConverter` and `TypeAliasRegistry.ResolveType` carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`. Pass a source-generated `JsonTypeInfo<T>` to the `SystemTextJsonUtils.Persist` and `Depersist` overloads that accept one; those no longer warn.
 - `Utils.RelaunchAsAdministrator` carries `[RequiresAssemblyFiles]`: in a single-file application the calling assembly has no file to relaunch.
 - The `Type` receiver of `IsRecordType()` carries `[DynamicallyAccessedMembers(PublicMethods)]`, so a `Type` from an unannotated source produces a trimming warning at the call.
+
+### Checklist
+
+These came up while upgrading the GameshowPro libraries and applications:
+
+- **Look beyond the main projects.** Test projects, documentation helpers, a second target framework and indirect dependencies can each still bring in Common 1.x or MessagePack 3. For example, `GameshowPro.OscBinder` 1.0.15 brings in `GameshowPro.Common.JsonNet.Windows` 1.4.10. Check every `project.assets.json` for `MessagePack/3`, and add a direct Common 2.0 reference where an indirect one would resolve an older Common.
+- **Clean Blazor WebAssembly output.** An incremental build can keep the MessagePack 3 assemblies in `obj/<configuration>/<framework>/webcil` while the DLLs are correct, and the app then fails in the browser with `TypeLoadException` for `MessagePack.SourceGeneratedFormatterFactory`. Delete that folder, or rebuild, after the upgrade.
+- **Check whether typeless is needed.** SignalR writes each hub argument by its run-time type, so a `TypelessObjectResolver` changes the bytes only for members declared as `object` (or an abstract type). TriggerGate, TopCAT and the FamilyFeud broker had none, and dropped typeless with byte-identical frames. Keep it, through `CreateTypelessOptions`, only where such a member exists.
+- **Pin whole frames in golden tests.** Pin complete SignalR invocation frames as well as single values. Use small values for integers whose width matters, such as ticks: a large value takes the full width in either form and hides a `WriteInt64`/`WriteForcedInt64` mistake.
+- **Match constructor parameters to members.** The source generator binds a `[SerializationConstructor]` parameter to the member of the same name (ignoring case). Rename a parameter that does not match; the wire is unchanged.
+- **Read the analyzer findings carefully.** `MsgPack111` reports gaps in the keys: do not renumber retired keys to close them, since earlier readers expect the old positions; suppress it with a comment. `MsgPack110` rejects `[IgnoreMember]` on static members, which are never serialized anyway. `AllowPrivate` needs the containing type to be `partial`.
+- **A contractless hub keeps working.** Hub options that were contractless become `new MessagePackSerializerOptions(GspMessagePack.CreateLenientResolver(GspMessagePack.CreateFactory().WithContractless()))`.
+- **Plan the .NET 11 runtime.** Common 2.0 targets .NET 11 only, so an application coming from Common 1.4 or earlier also moves to .NET 11 and needs that runtime where it is deployed. Update the runtime dependencies of installers and Chocolatey packages too.
+- **Libraries can default to the AOT chain.** A library that serializes only its own `[MessagePackObject]` contracts can default to `GspMessagePack.AotOptions` and stay AOT-friendly, as EngineIpc 0.4 does. A caller that needs run-time formatter creation passes `GspMessagePack.Options`.
 
 ## 1.7
 
