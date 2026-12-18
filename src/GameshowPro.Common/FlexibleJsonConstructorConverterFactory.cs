@@ -39,6 +39,8 @@ public sealed class FlexibleJsonConstructorConverterFactory : JsonConverterFacto
     // NullabilityInfoContext is not thread-safe, and converters are cached on the (often shared)
     // JsonSerializerOptions and used from many threads. So all nullability is resolved once,
     // here at construction, and Read/Write never touch a context.
+    [RequiresUnreferencedCode("This converter uses reflection and runtime type-based serialization metadata.")]
+    [RequiresDynamicCode("This converter uses runtime type-based serialization metadata.")]
     private sealed class FlexibleJsonConstructorConverter<T>(
         ConstructorInfo constructor,
         JsonNamingPolicy? namingPolicy) : JsonConverter<T>

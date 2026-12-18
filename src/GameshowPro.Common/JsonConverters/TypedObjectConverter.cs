@@ -3,6 +3,8 @@ namespace GameshowPro.Common.JsonConverters;
 /// <summary>
 /// Json converter that round-trips object values with explicit type metadata.
 /// </summary>
+[RequiresUnreferencedCode("Values are serialized and deserialized by their run-time type, which the trimmer cannot analyze. Use a source-generated JsonSerializerContext instead.")]
+[RequiresDynamicCode("Values are serialized and deserialized by their run-time type, which can require run-time code generation.")]
 public class TypedObjectConverter : JsonConverter<object?>
 {
     private const string TypeProperty = "$type";

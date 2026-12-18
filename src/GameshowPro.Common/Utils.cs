@@ -1390,7 +1390,7 @@ public static partial class Utils
     }
 
     /// <param name="type">The type to check, which may be null.</param>
-    extension(Type? type)
+    extension([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] Type? type)
     {
         /// <summary>
         /// Use reflection to determine whether the type is a record type. Results are cached in memory to improve future performance.
@@ -1401,7 +1401,23 @@ public static partial class Utils
             {
                 return false;
             }
-            return s_isRecordTypeCache.GetOrAdd(type, static t => t.GetMethods().Any(static m => m.Name == "<Clone>$"));
+            // Not GetOrAdd with a lambda: the lambda's parameter would not carry the DynamicallyAccessedMembers annotation.
+            // A concurrent duplicate computation is harmless because the result is deterministic.
+            if (!s_isRecordTypeCache.TryGetValue(type, out bool isRecord))
+            {
+                isRecord = false;
+                // A loop rather than a LINQ lambda, which the trimmer analyzer cannot reconcile with the annotated receiver.
+                foreach (MethodInfo method in type.GetMethods())
+                {
+                    if (method.Name == "<Clone>$")
+                    {
+                        isRecord = true;
+                        break;
+                    }
+                }
+                s_isRecordTypeCache[type] = isRecord;
+            }
+            return isRecord;
         }
     }
 
@@ -1584,6 +1600,8 @@ public static partial class Utils
         }
     }
 
+    /// <remarks>Relaunches the assembly that called this method, so it cannot work in a single-file app, where the assembly has no file of its own.</remarks>
+    [RequiresAssemblyFiles("The relaunched path is the calling assembly's file location, which is empty in a single-file app.")]
     public static bool RelaunchAsAdministrator()
     {
         ProcessStartInfo info = new()

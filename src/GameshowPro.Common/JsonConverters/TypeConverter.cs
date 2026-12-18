@@ -1,5 +1,7 @@
 ﻿namespace GameshowPro.Common.JsonConverters;
 
+[RequiresUnreferencedCode("Resolving a type alias can load types by name, which the trimmer cannot analyze.")]
+[RequiresDynamicCode("Resolving a type alias can construct generic types at run time.")]
 internal partial class TypeConverter : JsonConverter<Type?>
 {
     public override void Write(Utf8JsonWriter writer, Type? value, JsonSerializerOptions options)

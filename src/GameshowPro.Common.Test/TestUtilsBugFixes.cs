@@ -182,6 +182,7 @@ public class TestUtilsBugFixes
 
     [TestMethod]
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Test recomputes the result by reflection.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2062", Justification = "Test passes runtime-enumerated types; the test assembly is not trimmed.")]
     public void IsRecordType_IsSafeUnderConcurrency()
     {
         Type[] types = [.. typeof(object).Assembly.GetTypes().Take(1500)];
