@@ -1,4 +1,7 @@
 namespace GameshowPro.Common.Model;
+// MsgPack104: these formatters own their wire form, which MessagePack 3 peers (and non-.NET emitters) write and read byte for
+// byte. Strings are written and read directly so that an application's string formatter cannot change that form.
+#pragma warning disable MsgPack104
 
 /// <summary>
 /// Data describing a service state update.
@@ -15,8 +18,8 @@ public record ServiceStateUpdate(RemoteServiceStates State, string? Detail, doub
 /// Useful for transferring state details between services.
 /// Subclasses may extend ServiceState to add a list of sub-services to give a more detailed report of the current state, e.g. Sounds are OK, GPI card not found.
 /// </remarks>
-[MessagePackObject, MessagePackFormatter(typeof(MsgPackResolver))]
-public class ServiceState : INotifyPropertyChanged, IEquatable<ServiceState>
+[MessagePackObject, MessagePackFormatter(typeof(MsgPackResolver<,>))]
+public partial class ServiceState : INotifyPropertyChanged, IEquatable<ServiceState>
 {
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? AllUpdated;
@@ -537,30 +540,47 @@ public class ServiceState : INotifyPropertyChanged, IEquatable<ServiceState>
         }
         return change;
     }
-    public class MsgPackResolver : IMessagePackFormatter<ServiceState?>
+    /// <summary>
+    /// MessagePack formatter for <see cref="ServiceState"/>: [Key, Name?, AggregateState as uint8, Detail?, Progress?, Children[]].
+    /// Null is written as an empty array. A frozen cross-language contract: see docs/GameshowPro.Common/messagepack.md.
+    /// </summary>
+    /// <remarks>
+    /// The strings and the progress are written directly rather than through the resolver's formatters, so that an
+    /// application's string or double formatter cannot change a format that non-.NET peers emit and parse byte for byte.
+    /// </remarks>
+    public sealed partial class MsgPackResolver<TWriteBuffer, TReadBuffer> : IMessagePackFormatter<TWriteBuffer, TReadBuffer, ServiceState?>
     {
         private const int CurrentFieldCount = 6;
-        public ServiceState? Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+
+        public void Initialize(MessagePackFormatterResolver resolver)
         {
-            int fieldCount = reader.ReadArrayHeader();
+        }
+
+        public void Deserialize(ref TReadBuffer buffer, ref DeserializeState state, ref ServiceState? value)
+        {
+            int fieldCount = buffer.ReadArrayHeader(ref state);
             if (fieldCount < CurrentFieldCount)
             {
-                return fieldCount == 0
+                value = fieldCount == 0
                     ? null
                     : throw new MessagePackSerializationException($"Expected at least {CurrentFieldCount} fields. Only found {fieldCount}");
+                return;
             }
             // Wire order is [Key, Name?, ...]: field 0 binds to the constructors'
             // leading key parameter; a nil name defaults to the key.
-            string key = reader.ReadString() ?? "Unknown";
-            string? name = reader.ReadNullable<string>(options);
-            RemoteServiceStates state = (RemoteServiceStates)reader.ReadByte();
-            string? detail = reader.ReadNullable<string>(options);
-            double? progress = reader.ReadNullable<double>(options);
+            string key = buffer.ReadString() ?? "Unknown";
+            string? name = buffer.ReadString();
+            RemoteServiceStates aggregateState = (RemoteServiceStates)buffer.ReadByte();
+            string? detail = buffer.ReadString();
+            double? progress = buffer.ReadNullableDouble();
             ObservableDictionary<string, ServiceState> children = [];
-            int childCount = reader.ReadArrayHeader();
+            int childCount = buffer.ReadArrayHeader(ref state);
             for (int i = 0; i < childCount; i++)
             {
-                ServiceState? child = Deserialize(ref reader, options);
+                ServiceState? child = null;
+                state.Enter();
+                Deserialize(ref buffer, ref state, ref child);
+                state.Exit();
                 if (child is not null)
                 {
                     children.Add(child.Key, child);
@@ -569,33 +589,43 @@ public class ServiceState : INotifyPropertyChanged, IEquatable<ServiceState>
 
             for (int i = CurrentFieldCount; i < fieldCount; i++)
             {
-                reader.Skip();
+                buffer.Skip();
             }
 
-            return new ServiceState(key, name, state, detail, progress, children);
+            value = new ServiceState(key, name, aggregateState, detail, progress, children);
         }
 
-        public void Serialize(ref MessagePackWriter writer, ServiceState? value, MessagePackSerializerOptions options)
+        public void Serialize(ref TWriteBuffer buffer, ref SerializeState state, ServiceState? value)
         {
             if (value is null)
             {
-                writer.WriteArrayHeader(0);
+                buffer.WriteArrayHeader(0);
                 return;
             }
-            writer.WriteArrayHeader(CurrentFieldCount);
-            // Wire order is [Key, Name?, ...] — matching Deserialize and the
+            buffer.WriteArrayHeader(CurrentFieldCount);
+            // Wire order is [Key, Name?, ...] - matching Deserialize and the
             // constructors' parameter order. Until 2026-07 this wrote Name
             // first, silently swapping Key and Name across any hop where they
             // differed (masked whenever Key == Name).
-            writer.Write(value.Key);
-            writer.WriteNullable(value.Name, options);
-            writer.WriteUInt8((byte)value.AggregateState);
-            writer.WriteNullable(value.Detail, options);
-            writer.WriteNullable(value.Progress, options);
-            writer.WriteArrayHeader(value.Children.Count);
+            buffer.WriteString(value.Key);
+            buffer.WriteString(value.Name);
+            // Always the 2-byte uint8 form (0xCC nn), which MessagePack 3's WriteUInt8 wrote; WriteByte would write a fixint.
+            buffer.WriteForcedUInt8((byte)value.AggregateState);
+            buffer.WriteString(value.Detail);
+            if (value.Progress is double progress)
+            {
+                buffer.WriteDouble(progress);
+            }
+            else
+            {
+                buffer.WriteNil();
+            }
+            buffer.WriteArrayHeader(value.Children.Count);
             foreach (ServiceState child in value.Children.Values)
             {
-                Serialize(ref writer, child, options);
+                state.Enter();
+                Serialize(ref buffer, ref state, child);
+                state.Exit();
             }
         }
     }

@@ -12,7 +12,7 @@ Cross-platform shared library for common utilities, models, converters, and seri
 [Details](system-text-json.md).
 
 # MessagePack
-`GameshowPro.Common` provides custom MessagePack formatters and resolver composition utilities for consistent binary serialization behavior across applications.
+`GameshowPro.Common` builds on MessagePack for C# 4. It provides formatters for common .NET types (`BclFormatterFactory`), formatters for its own models, and `GspMessagePack`, which composes an application's formatter factories with Common's into options for JIT, Native AOT and typeless use. The wire format is the same as that of Common 1.x.
 
 [Details](messagepack.md).
 
@@ -38,7 +38,7 @@ A lightweight proxy that re-raises `INotifyPropertyChanged` events on the correc
 A collection of converters which are similar in purpose to `System.Windows.Data.IValueConverter` but not dependent on WPF. These can easily be subclassed by platform-specific implementations, e.g. WPF, MAUI.
 ## Package references
 ### MessagePack
-Allows common types to define custom MessagePack serialization.
+MessagePack for C# 4 (`MessagePack` 4.1.1), plus `MessagePack.Annotations` 4.1.1 so that libraries built against MessagePack 3 that only declare attributes keep working. Allows common types to define custom MessagePack serialization.
 ### Microsoft.Extensions.Logging
 Allows logging to be injected into some functions.
 

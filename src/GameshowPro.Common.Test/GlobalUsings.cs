@@ -25,8 +25,6 @@ global using Microsoft.Extensions.Logging.Abstractions;
 global using MahApps.Metro.Controls;
 #endif
 global using MessagePack;
-global using MessagePack.Formatters;
-global using MessagePack.Resolvers;
 global using GameshowPro.Common.JsonConverters;
 global using GameshowPro.Common.MessagePack;
 global using GameshowPro.Common.Model;

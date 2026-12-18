@@ -1,5 +1,154 @@
 # Upgrading GameshowPro.Common
 
+## 2.0
+
+Common 2.0 moves from MessagePack for C# 3 (`MessagePack` 3.1.12) to MessagePack for C# 4 (`MessagePack` 4.1.1). MessagePack 4 is a redesign: resolvers became factories, formatters are generic over the buffers they write to and read from, and the source generator and Native AOT support are built in. The API changes are source-breaking, so this is a major version for every Common package. Common 1.8 was never released; its change, a "v" prefix on standalone version numbers in `GameshowPro.Common.Blazor` (`GspVersionText.Display`), ships in 2.0.
+
+MessagePack's own migration guide covers the general changes: [Migrating from MessagePack v3 to v4](https://github.com/Cysharp/MessagePack-CSharp/blob/master/doc/migrating_v3-v4.md). This section covers what Common changes and what GameshowPro code needs.
+
+### Wire compatibility
+
+The wire format is unchanged. A process on Common 2.0 and a process on Common 1.x exchange MessagePack data in both directions, including SignalR hub messages and typeless `object` slots, so the processes of a system can be upgraded one at a time. Every formatter in Common writes the same bytes as before; the golden tests pin them (see [MessagePack](messagepack.md#wire-compatibility)). A formatter of your own keeps its bytes only if you port it carefully (see [Integer widths](#integer-widths) below); add golden tests on the MessagePack 3 build before you port it.
+
+### One MessagePack per process
+
+Every assembly in a process that uses MessagePack must be built against MessagePack 4. An assembly built against MessagePack 3 that calls the serializer or ships formatters fails at run time with `TypeLoadException` or `MissingMethodException`, with no warning at restore or build. Upgrade the libraries a process uses before, or together with, the process.
+
+A library built against MessagePack 3 that only declares attributes (`[MessagePackObject]`, `[Key]`) keeps working: Common references `MessagePack.Annotations` 4.1.1, a type-forwarding shim, so its attributes resolve to MessagePack 4.
+
+### Packages
+
+- `MessagePack` 3.x: 4.1.1, which comes through Common. Remove a direct reference, or raise it to 4.1.1.
+- `MessagePack.Annotations`: 4.1.1 comes through Common. Remove a direct reference to 3.x.
+- `MessagePackAnalyzer`, and a `MessagePackAnalyzer.json` additional file: remove. The analyzers are in the `MessagePack` package.
+- `Microsoft.AspNetCore.SignalR.Protocols.MessagePack`: replace with `MessagePack.SignalR` 4.1.1, in the server and in every .NET client. `AddMessagePackProtocol` keeps its shape, in the `MessagePack.SignalR` namespace; see [SignalR](#signalr).
+
+### Common's API
+
+| 1.x | 2.0 |
+| --- | --- |
+| `BclFormatterResolver.Instance` | `BclFormatterFactory.Instance` |
+| `ConfigurableFormatterResolver` | Removed. Write a `MessagePackFormatterFactory` and pass it to `GspMessagePack.CreateOptions`. |
+| `MessagePackSerializerOptions.Standard.WithResolver(CompositeResolver.Create(BclFormatterResolver.Instance, StandardResolver.Instance))` | `GspMessagePack.Options` |
+| `CompositeResolver.Create(myFormatters, [myResolvers..., BclFormatterResolver.Instance, StandardResolver.Instance])` | `GspMessagePack.CreateOptions(myFactories...)` |
+| `CompositeResolver.Create([], [myResolvers..., TypelessObjectResolver.Instance])` | `GspMessagePack.CreateTypelessOptions(allowedTypes, myFactories...)` |
+| `IPAddressFormatter.Instance`, `IPEndPointFormatter.Instance`, `ExceptionFormatter.Instance`, ... | `new IPAddressFormatter<TWriteBuffer, TReadBuffer>()` and so on, inside a formatter |
+| `EdgeReportFormatter.Instance`, `ClockStatusFormatter.Instance`, `ClockStepFormatter.Instance`, `LockoutReportFormatter.s_instance` | `EdgeReportFormatter<,>`, `ClockStatusFormatter<,>`, `ClockStepFormatter<,>`, `LockoutReportFormatter<,>`, named by `[MessagePackFormatter]` on their types |
+| `ServiceState.MsgPackResolver` | `ServiceState.MsgPackResolver<,>` |
+| `ExceptionFormatter.FormattedException` | Unchanged |
+| `writer.WriteNullable(value, options)`, `reader.ReadNullable<T>(options)` | `buffer.WriteNullable(ref state, value, formatter)`, `buffer.ReadNullable(ref state, formatter)` |
+
+The formatters keep their names, with two type parameters for the buffers. `ClockStep` now names its formatter too, so it can be serialized on its own.
+
+MessagePack 4 has formatters of its own named `IPAddressFormatter<,>` and `IPEndPointFormatter<,>` in `MessagePack.Formatters`. A file that imports both `MessagePack.Formatters` and `GameshowPro.Common.MessagePack` and names one of them gets CS0104; drop the `MessagePack.Formatters` import, which MessagePack 4 code rarely needs, or qualify the name.
+
+### Options
+
+MessagePack 4 has no process-wide default: `MessagePackSerializer.DefaultOptions` is gone, and a call without options uses `MessagePackSerializerOptions.Default`. Build options once with `GspMessagePack`, keep them in a static field, and pass them to every call. Common's own types name their formatters with `[MessagePackFormatter]`, so they serialize under any options.
+
+Use Common's options, rather than `MessagePackSerializerOptions.Default`, for data that crosses process boundaries. They are lenient in the way MessagePack 3 was: MessagePack 4 rejects nil in a member declared non-nullable, and a payload that leaves out a member bound to a constructor parameter without a default value, and a MessagePack 3 peer can send both. For a chain of your own, wrap it with `GspMessagePack.CreateLenientResolver(chain)`.
+
+`WithSecurity(MessagePackSecurity.UntrustedData)` is gone: MessagePack 4 always applies its protections for untrusted data. The depth limit, `MessagePackSecurity.MaximumObjectGraphDepth` before, is `options with { MaxDepth = ... }`, 500 by default.
+
+### Serializer calls
+
+- `Deserialize<T>(ReadOnlyMemory<byte>, ...)`: pass `memory.Span`.
+- The `CancellationToken` parameters of the synchronous `Serialize` and `Deserialize` are gone. Remove the argument.
+- `Serialize(ref writer, value, options)` and `Deserialize<T>(ref reader, options)`: `writer.Serialize(value, options)` and `reader.Deserialize<T>(options)`.
+- `new MessagePackWriter(bufferWriter)` ... `Flush()`: `new MessagePackWriter()` ... `ToArray()` or `WriteTo(...)`, or `BufferWriterWriteBuffer` to write into an `IBufferWriter<byte>` without a copy.
+- `reader.Consumed`: `reader.BytesConsumed`. `writer.Write(x)`: the method named for the type, such as `WriteInt32`, `WriteString` or `WriteBinary`.
+
+### Formatters
+
+A formatter is a partial class generic over the buffers. It takes no options: it gets the formatters of other types from the resolver in `Initialize`, and assigns its result to a `ref` parameter. The generator adds the buffer constraints.
+
+Before:
+
+```csharp
+public sealed class PointFormatter : IMessagePackFormatter<Point?>
+{
+    public void Serialize(ref MessagePackWriter writer, Point? value, MessagePackSerializerOptions options)
+    {
+        writer.WriteArrayHeader(2);
+        writer.Write(value!.X);
+        writer.WriteNullable(value.Label, options);
+    }
+
+    public Point? Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+    {
+        int count = reader.ReadArrayHeader();
+        int x = reader.ReadInt32();
+        string? label = reader.ReadNullable<string>(options);
+        for (int i = 2; i < count; i++)
+        {
+            reader.Skip();
+        }
+        return new Point(x, label);
+    }
+}
+```
+
+After:
+
+```csharp
+public sealed partial class PointFormatter<TWriteBuffer, TReadBuffer> : IMessagePackFormatter<TWriteBuffer, TReadBuffer, Point?>
+{
+    private IMessagePackFormatter<TWriteBuffer, TReadBuffer, string> _string = null!;
+
+    public void Initialize(MessagePackFormatterResolver resolver)
+        => _string = resolver.GetFormatter<TWriteBuffer, TReadBuffer, string>();
+
+    public void Serialize(ref TWriteBuffer buffer, ref SerializeState state, Point? value)
+    {
+        buffer.WriteArrayHeader(2);
+        buffer.WriteInt32(value!.X);
+        buffer.WriteNullable(ref state, value.Label, _string);
+    }
+
+    public void Deserialize(ref TReadBuffer buffer, ref DeserializeState state, ref Point? value)
+    {
+        int count = buffer.ReadArrayHeader(ref state);
+        int x = buffer.ReadInt32();
+        string? label = buffer.ReadNullable(ref state, _string);
+        for (int i = 2; i < count; i++)
+        {
+            buffer.Skip();
+        }
+        value = new Point(x, label);
+    }
+}
+```
+
+Name the formatter on the type with `[MessagePackFormatter(typeof(PointFormatter<,>))]`, or serve it from a `MessagePackFormatterFactory` and pass the factory to `GspMessagePack.CreateOptions`. Surround each direct call into another formatter with `state.Enter()` and `state.Exit()`; the nullable helpers do that themselves. The full pattern, with a factory, is in [Writing a formatter](messagepack.md#writing-a-formatter).
+
+### Integer widths
+
+On MessagePack 3's `MessagePackWriter`, `Write(long)` wrote the smallest form, but `WriteInt64(long)`, and likewise `WriteInt16`, `WriteInt32`, `WriteUInt16`, `WriteUInt32`, `WriteUInt64`, `WriteInt8` and `WriteUInt8`, wrote the full width. In MessagePack 4, `WriteInt64` and the others of those names write the smallest form, and the full-width writers are `WriteForcedInt64`, `WriteForcedUInt8` and so on. Port `writer.Write(x)` to the plain method, and `writer.WriteInt64(x)` to `buffer.WriteForcedInt64(x)`. The compiler does not catch this: the code builds and writes different bytes. Readers accept any width, so the data stays readable either way, but a peer that compares bytes, or firmware that expects one form, sees the difference.
+
+### Typeless
+
+`TypelessObjectResolver`, `TypelessContractlessStandardResolver` and `MessagePackSerializer.Typeless` are gone. Use `GspMessagePack.CreateTypelessOptions` with the list of types that can appear in an `object` slot; a payload naming any other type fails to read. Do not use `TypelessTypeLoader.LoadAnyType()`, which loads any type a payload names and is marked obsolete.
+
+Do not replace a `CompositeResolver` that ends in `TypelessObjectResolver` with MessagePack's `WithTypeless(...)`: that reproduces `MessagePackSerializer.Typeless`, which writes every `DateTime` as a .NET binary int64 instead of a timestamp, and so breaks the wire with MessagePack 3 peers. `CreateTypelessOptions` keeps the timestamp.
+
+### Unions
+
+`[Union(0, typeof(Dog))]` becomes `[UnionTag(typeof(Dog), 0)]`, with the same keys, and the base type needs `[MessagePackObject]`. The form that names a type by string is gone.
+
+### SignalR
+
+Replace `Microsoft.AspNetCore.SignalR.Protocols.MessagePack` with `MessagePack.SignalR` and import `MessagePack.SignalR`. Pass the options you used before, now built with `GspMessagePack`:
+
+```csharp
+builder.Services.AddSignalR().AddMessagePackProtocol(HubOptions);
+```
+
+`AddMessagePackProtocol(options => options.SerializerOptions = HubOptions)` also works, on the server and on `HubConnectionBuilder`. A hub or client that called `AddMessagePackProtocol()` with no options keeps doing so; the defaults of `MessagePack.SignalR` follow Microsoft's protocol (types without attributes as maps, enums as names, nullable annotations not enforced). `MessagePack.SignalR` targets `net10.0` and later.
+
+### Native AOT
+
+Common's MessagePack support works in Native AOT and trimmed applications. Use `GspMessagePack.AotOptions`, or `CreateAotOptions(...)` with your factories, which are built on `MessagePackFormatterFactory.DefaultAot`. The JIT members (`Options`, `CreateOptions`, `CreateTypelessOptions` and the matching resolver and factory methods) carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, so the trimming and AOT analyzers report a call to them. Under `DefaultAot`, a type used only as the root of a call, such as `List<Person>`, needs `[MessagePackSerializable(typeof(List<Person>))]` on a partial class. Typeless and types without attributes are not available on Native AOT.
+
 ## 1.7
 
 `GameshowPro.Common.Windows` moves to MahApps.Metro 3.0.0 and ControlzEx 7.0.4. The cross-platform packages are unaffected.

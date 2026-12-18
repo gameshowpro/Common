@@ -1,11 +1,15 @@
 #pragma warning disable IDE0130 // Namespace does not match folder: the clock types are published in GameshowPro.Common.Model; moving them to match the Clocks folder would break consumers.
 namespace GameshowPro.Common.Model;
 #pragma warning restore IDE0130
+// MsgPack104: these formatters own their wire form, which MessagePack 3 peers (and non-.NET emitters) write and read byte for
+// byte. Strings are written and read directly so that an application's string formatter cannot change that form.
+#pragma warning disable MsgPack104
 
 /// <summary>A jump of the offset between the monotonic clock and the absolute (wall) clock, as seen by <see cref="AbsoluteClockMap"/>.</summary>
 /// <param name="At">The UTC instant, on the new clock, at which the step was detected.</param>
 /// <param name="Size">How far the wall clock jumped relative to the monotonic clock. Positive = the wall clock jumped forward.</param>
-/// <remarks>Serialized only as part of <see cref="ClockStatus"/>, by <see cref="ClockStatusFormatter"/> (which uses <see cref="ClockStepFormatter"/>).</remarks>
+/// <remarks>Serialized as part of <see cref="ClockStatus"/>, by <see cref="ClockStatusFormatter{TWriteBuffer, TReadBuffer}"/> (which uses <see cref="ClockStepFormatter{TWriteBuffer, TReadBuffer}"/>).</remarks>
+[MessagePackFormatter(typeof(ClockStepFormatter<,>))]
 public sealed record ClockStep([property: DataMember] DateTimeOffset At, [property: DataMember] TimeSpan Size);
 
 /// <summary>
@@ -26,7 +30,7 @@ public sealed record ClockStep([property: DataMember] DateTimeOffset At, [proper
 /// System.Text.Json: camelCase properties (members are marked with <see cref="DataMemberAttribute"/> so the repository's opt-in
 /// resolver includes them); a missing optional property takes its default and unknown properties are ignored.
 /// </remarks>
-[MessagePackObject, MessagePackFormatter(typeof(ClockStatusFormatter))]
+[MessagePackObject, MessagePackFormatter(typeof(ClockStatusFormatter<,>))]
 public sealed record ClockStatus(
     [property: DataMember] string MonotonicClockId,
     [property: DataMember] string AbsoluteClockId,
@@ -36,135 +40,135 @@ public sealed record ClockStatus(
     [property: DataMember] DateTimeOffset? UpdatedAt = null,
     [property: DataMember] string? Detail = null);
 
-/// <summary>MessagePack formatter for <see cref="ClockStep"/>: [At UTC ticks, Size ticks, ...]. Extra elements are skipped.</summary>
-public sealed class ClockStepFormatter : IMessagePackFormatter<ClockStep?>
+/// <summary>MessagePack formatter for <see cref="ClockStep"/>: [At UTC ticks, Size ticks, ...], or nil. Extra elements are skipped.</summary>
+public sealed partial class ClockStepFormatter<TWriteBuffer, TReadBuffer> : IMessagePackFormatter<TWriteBuffer, TReadBuffer, ClockStep?>
 {
-#pragma warning disable IDE1006 // Naming is required by MessagePack library
-    public static readonly ClockStepFormatter Instance = new();
-#pragma warning restore IDE1006
-
-    private ClockStepFormatter()
+    public void Initialize(MessagePackFormatterResolver resolver)
     {
     }
 
-    public ClockStep? Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+    public void Deserialize(ref TReadBuffer buffer, ref DeserializeState state, ref ClockStep? value)
     {
-        if (reader.TryReadNil())
+        if (buffer.TryReadNil())
         {
-            return null;
+            value = null;
+            return;
         }
-        int fieldCount = reader.ReadArrayHeader();
+        int fieldCount = buffer.ReadArrayHeader(ref state);
         if (fieldCount < 2)
         {
             throw new MessagePackSerializationException($"Expected at least 2 fields. Only found {fieldCount}");
         }
-        DateTimeOffset at = new(reader.ReadInt64(), TimeSpan.Zero);
-        TimeSpan size = new(reader.ReadInt64());
+        DateTimeOffset at = new(buffer.ReadInt64(), TimeSpan.Zero);
+        TimeSpan size = new(buffer.ReadInt64());
         for (int i = 2; i < fieldCount; i++)
         {
-            reader.Skip();
+            buffer.Skip();
         }
-        return new ClockStep(at, size);
+        value = new ClockStep(at, size);
     }
 
-    public void Serialize(ref MessagePackWriter writer, ClockStep? value, MessagePackSerializerOptions options)
+    public void Serialize(ref TWriteBuffer buffer, ref SerializeState state, ClockStep? value)
     {
         if (value is null)
         {
-            writer.WriteNil();
+            buffer.WriteNil();
             return;
         }
-        writer.WriteArrayHeader(2);
-        writer.Write(value.At.UtcTicks);
-        writer.Write(value.Size.Ticks);
+        buffer.WriteArrayHeader(2);
+        buffer.WriteInt64(value.At.UtcTicks);
+        buffer.WriteInt64(value.Size.Ticks);
     }
 }
 
-/// <summary>MessagePack formatter for <see cref="ClockStatus"/>. See the remarks on <see cref="ClockStatus"/> for the layout.</summary>
-public sealed class ClockStatusFormatter : IMessagePackFormatter<ClockStatus?>
+/// <summary>MessagePack formatter for <see cref="ClockStatus"/>, or nil. See the remarks on <see cref="ClockStatus"/> for the layout.</summary>
+public sealed partial class ClockStatusFormatter<TWriteBuffer, TReadBuffer> : IMessagePackFormatter<TWriteBuffer, TReadBuffer, ClockStatus?>
 {
     internal const byte FormatVersion = 1;
     private const int MinFieldCount = 5;
     private const int CurrentFieldCount = 8;
-#pragma warning disable IDE1006 // Naming is required by MessagePack library
-    public static readonly ClockStatusFormatter Instance = new();
-#pragma warning restore IDE1006
+    private readonly ClockStepFormatter<TWriteBuffer, TReadBuffer> _step = new();
 
-    private ClockStatusFormatter()
+    public void Initialize(MessagePackFormatterResolver resolver)
     {
     }
 
-    public ClockStatus? Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+    public void Deserialize(ref TReadBuffer buffer, ref DeserializeState state, ref ClockStatus? value)
     {
-        if (reader.TryReadNil())
+        if (buffer.TryReadNil())
         {
-            return null;
+            value = null;
+            return;
         }
-        int fieldCount = reader.ReadArrayHeader();
+        int fieldCount = buffer.ReadArrayHeader(ref state);
         if (fieldCount < MinFieldCount)
         {
             throw new MessagePackSerializationException($"Expected at least {MinFieldCount} fields. Only found {fieldCount}");
         }
-        byte formatVersion = reader.ReadByte();
+        byte formatVersion = buffer.ReadByte();
         if (formatVersion < 1)
         {
             throw new MessagePackSerializationException("Expected a format version of at least 1");
         }
-        string monotonicClockId = reader.ReadString() ?? string.Empty;
-        string absoluteClockId = reader.ReadString() ?? string.Empty;
-        ClockQuality quality = (ClockQuality)reader.ReadInt32();
-        TimeSpan? error = reader.TryReadNil() ? null : new TimeSpan(reader.ReadInt64());
+        string monotonicClockId = buffer.ReadString() ?? string.Empty;
+        string absoluteClockId = buffer.ReadString() ?? string.Empty;
+        ClockQuality quality = (ClockQuality)buffer.ReadInt32();
+        TimeSpan? error = buffer.TryReadNil() ? null : new TimeSpan(buffer.ReadInt64());
         ClockStep? lastStep = null;
         DateTimeOffset? updatedAt = null;
         string? detail = null;
         if (fieldCount > 5)
         {
-            lastStep = ClockStepFormatter.Instance.Deserialize(ref reader, options);
+            state.Enter();
+            _step.Deserialize(ref buffer, ref state, ref lastStep);
+            state.Exit();
         }
         if (fieldCount > 6)
         {
-            updatedAt = reader.TryReadNil() ? null : new DateTimeOffset(reader.ReadInt64(), TimeSpan.Zero);
+            updatedAt = buffer.TryReadNil() ? null : new DateTimeOffset(buffer.ReadInt64(), TimeSpan.Zero);
         }
         if (fieldCount > 7)
         {
-            detail = reader.ReadString();
+            detail = buffer.ReadString();
         }
         for (int i = CurrentFieldCount; i < fieldCount; i++)
         {
-            reader.Skip();
+            buffer.Skip();
         }
-        return new ClockStatus(monotonicClockId, absoluteClockId, quality, error, lastStep, updatedAt, detail);
+        value = new ClockStatus(monotonicClockId, absoluteClockId, quality, error, lastStep, updatedAt, detail);
     }
 
-    public void Serialize(ref MessagePackWriter writer, ClockStatus? value, MessagePackSerializerOptions options)
+    public void Serialize(ref TWriteBuffer buffer, ref SerializeState state, ClockStatus? value)
     {
         if (value is null)
         {
-            writer.WriteNil();
+            buffer.WriteNil();
             return;
         }
-        writer.WriteArrayHeader(CurrentFieldCount);
-        writer.Write(FormatVersion);
-        writer.Write(value.MonotonicClockId);
-        writer.Write(value.AbsoluteClockId);
-        writer.Write((int)value.Quality);
+        buffer.WriteArrayHeader(CurrentFieldCount);
+        buffer.WriteByte(FormatVersion);
+        buffer.WriteString(value.MonotonicClockId);
+        buffer.WriteString(value.AbsoluteClockId);
+        buffer.WriteInt32((int)value.Quality);
         if (value.EstimatedError is TimeSpan error)
         {
-            writer.Write(error.Ticks);
+            buffer.WriteInt64(error.Ticks);
         }
         else
         {
-            writer.WriteNil();
+            buffer.WriteNil();
         }
-        ClockStepFormatter.Instance.Serialize(ref writer, value.LastStep, options);
+        state.Enter();
+        _step.Serialize(ref buffer, ref state, value.LastStep);
+        state.Exit();
         if (value.UpdatedAt is DateTimeOffset updatedAt)
         {
-            writer.Write(updatedAt.UtcTicks);
+            buffer.WriteInt64(updatedAt.UtcTicks);
         }
         else
         {
-            writer.WriteNil();
+            buffer.WriteNil();
         }
-        writer.Write(value.Detail);
+        buffer.WriteString(value.Detail);
     }
 }

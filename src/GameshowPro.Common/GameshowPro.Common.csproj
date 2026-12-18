@@ -81,7 +81,11 @@
     <DefineConstants>$(DefineConstants);DEBUG</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="MessagePack" Version="3.1.12" />
+    <PackageReference Include="MessagePack" Version="4.1.1" />
+    <!-- MessagePack 4 carries the attributes itself, and MessagePack.Annotations 4 is a type-forwarding shim. Referencing it
+         lets an attribute-only library built against MessagePack 3 load in a MessagePack 4 process, and spares consumers that
+         still reference such a library a CS0433 conflict. -->
+    <PackageReference Include="MessagePack.Annotations" Version="4.1.1" />
     <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.1" />
     <PackageReference Include="Nerdbank.GitVersioning" Version="3.10.94">
       <PrivateAssets>all</PrivateAssets>

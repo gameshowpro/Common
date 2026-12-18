@@ -22,9 +22,9 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <Configurations>Debug;Release;DebugWindows;ReleaseWindows</Configurations>
-    <!-- CS0436: GameshowPro.Common exposes its internals to this project (InternalsVisibleTo), which makes its internal, empty
-         GeneratedMessagePackResolver visible next to this project's own generated one. The local one wins; harmless. -->
-    <NoWarn>$(NoWarn);IL2026;IL3050;CS0436</NoWarn>
+    <!-- The tests exercise the JIT serialization paths (MessagePack's default chain, typeless, reflection-based JSON), which are
+         annotated as unsafe for trimming and Native AOT. The AOT paths are covered by GameshowPro.Common.AotSmoke. -->
+    <NoWarn>$(NoWarn);IL2026;IL3050</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

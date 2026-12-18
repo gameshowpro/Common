@@ -697,10 +697,10 @@ public class TestClocks
     {
         foreach (ClockStatus value in new[] { Full(), new ClockStatus("m", "a", ClockQuality.System, null) })
         {
-            ClockStatus? back = MessagePackSerializer.Deserialize<ClockStatus>(MessagePackSerializer.Serialize(value, cancellationToken: TestContext.CancellationToken), cancellationToken: TestContext.CancellationToken);
+            ClockStatus? back = MessagePackSerializer.Deserialize<ClockStatus>(MessagePackSerializer.Serialize(value));
             Assert.AreEqual(value, back);
         }
-        Assert.IsNull(MessagePackSerializer.Deserialize<ClockStatus?>(MessagePackSerializer.Serialize<ClockStatus?>(null, cancellationToken: TestContext.CancellationToken), cancellationToken: TestContext.CancellationToken));
+        Assert.IsNull(MessagePackSerializer.Deserialize<ClockStatus?>(MessagePackSerializer.Serialize<ClockStatus?>(null)));
     }
 
     [TestMethod]
@@ -711,7 +711,7 @@ public class TestClocks
         {
             ClockStatus full = Full();
             byte[] bytes = Handwrite(full, fields, extra: 0);
-            ClockStatus? back = MessagePackSerializer.Deserialize<ClockStatus>(bytes, cancellationToken: TestContext.CancellationToken);
+            ClockStatus? back = MessagePackSerializer.Deserialize<ClockStatus>(bytes);
             Assert.IsNotNull(back);
             Assert.AreEqual(full.AbsoluteClockId, back.AbsoluteClockId);
             Assert.AreEqual(full.EstimatedError, back.EstimatedError);
@@ -725,52 +725,43 @@ public class TestClocks
     public void MessagePack_NewerWriter_WithExtraFields_IsSkipped()
     {
         ClockStatus full = Full();
-        ClockStatus? back = MessagePackSerializer.Deserialize<ClockStatus>(Handwrite(full, 8, extra: 3), cancellationToken: TestContext.CancellationToken);
+        ClockStatus? back = MessagePackSerializer.Deserialize<ClockStatus>(Handwrite(full, 8, extra: 3));
         Assert.AreEqual(full, back);
     }
 
     [TestMethod]
     public void MessagePack_TooFewFields_Throws()
     {
-        Assert.Throws<MessagePackSerializationException>(() => MessagePackSerializer.Deserialize<ClockStatus>(Handwrite(Full(), 4, 0), cancellationToken: TestContext.CancellationToken));
+        Assert.Throws<MessagePackSerializationException>(() => MessagePackSerializer.Deserialize<ClockStatus>(Handwrite(Full(), 4, 0)));
     }
 
     [TestMethod]
     public void MessagePack_UnknownQualityValue_IsPreserved()
     {
         ClockStatus value = new("m", "a", (ClockQuality)42, null);
-        Assert.AreEqual((ClockQuality)42, MessagePackSerializer.Deserialize<ClockStatus>(MessagePackSerializer.Serialize(value, cancellationToken: TestContext.CancellationToken), cancellationToken: TestContext.CancellationToken)!.Quality);
+        Assert.AreEqual((ClockQuality)42, MessagePackSerializer.Deserialize<ClockStatus>(MessagePackSerializer.Serialize(value))!.Quality);
     }
 
     private static byte[] Handwrite(ClockStatus s, int fieldCount, int extra)
     {
-        ArrayBufferWriterHolder holder = new();
-        MessagePackWriter w = new(holder.Writer);
+        using MessagePackWriter w = new();
         w.WriteArrayHeader(fieldCount + extra);
         for (int i = 0; i < fieldCount + extra; i++)
         {
             switch (i)
             {
-                case 0: w.Write((byte)1); break;
-                case 1: w.Write(s.MonotonicClockId); break;
-                case 2: w.Write(s.AbsoluteClockId); break;
-                case 3: w.Write((int)s.Quality); break;
-                case 4: w.Write(s.EstimatedError!.Value.Ticks); break;
-                case 5: w.WriteArrayHeader(2); w.Write(s.LastStep!.At.UtcTicks); w.Write(s.LastStep.Size.Ticks); break;
-                case 6: w.Write(s.UpdatedAt!.Value.UtcTicks); break;
-                case 7: w.Write(s.Detail); break;
-                default: w.Write("future field"); break;
+                case 0: w.WriteByte(1); break;
+                case 1: w.WriteString(s.MonotonicClockId); break;
+                case 2: w.WriteString(s.AbsoluteClockId); break;
+                case 3: w.WriteInt32((int)s.Quality); break;
+                case 4: w.WriteInt64(s.EstimatedError!.Value.Ticks); break;
+                case 5: w.WriteArrayHeader(2); w.WriteInt64(s.LastStep!.At.UtcTicks); w.WriteInt64(s.LastStep.Size.Ticks); break;
+                case 6: w.WriteInt64(s.UpdatedAt!.Value.UtcTicks); break;
+                case 7: w.WriteString(s.Detail); break;
+                default: w.WriteString("future field"); break;
             }
         }
-        w.Flush();
-        return holder.ToArray();
-    }
-
-    private sealed class ArrayBufferWriterHolder
-    {
-        private readonly System.Buffers.ArrayBufferWriter<byte> _writer = new();
-        public System.Buffers.ArrayBufferWriter<byte> Writer => _writer;
-        public byte[] ToArray() => _writer.WrittenSpan.ToArray();
+        return w.ToArray();
     }
 
     [TestMethod]

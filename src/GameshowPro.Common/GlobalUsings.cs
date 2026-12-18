@@ -48,7 +48,6 @@ global using System.Threading.Tasks;
 global using Microsoft.Extensions.Logging;
 global using Microsoft.Win32;
 global using MessagePack;
-global using MessagePack.Formatters;
 global using GameshowPro.Common;
 global using GameshowPro.Common.JsonConverters;
 global using GameshowPro.Common.MessagePack;

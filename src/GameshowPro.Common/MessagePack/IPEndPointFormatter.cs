@@ -1,51 +1,58 @@
 namespace GameshowPro.Common.MessagePack;
 
 /// <summary>
-/// Serializes <see cref="IPEndPoint"/> as [Address, Port].
+/// Serializes <see cref="IPEndPoint"/> as [Address, Port], where Address is written by <see cref="IPAddressFormatter{TWriteBuffer, TReadBuffer}"/>, or nil.
+/// Extra trailing elements are skipped on read.
 /// </summary>
-public sealed class IPEndPointFormatter : IMessagePackFormatter<IPEndPoint?>
+public sealed partial class IPEndPointFormatter<TWriteBuffer, TReadBuffer> : IMessagePackFormatter<TWriteBuffer, TReadBuffer, IPEndPoint?>
 {
-    public static readonly IPEndPointFormatter Instance = new();
+    private readonly IPAddressFormatter<TWriteBuffer, TReadBuffer> _address = new();
 
-    private IPEndPointFormatter()
+    public void Initialize(MessagePackFormatterResolver resolver)
     {
     }
 
-    public void Serialize(ref MessagePackWriter writer, IPEndPoint? value, MessagePackSerializerOptions options)
+    public void Serialize(ref TWriteBuffer buffer, ref SerializeState state, IPEndPoint? value)
     {
         if (value is null)
         {
-            writer.WriteNil();
+            buffer.WriteNil();
             return;
         }
 
-        writer.WriteArrayHeader(2);
-        IPAddressFormatter.Instance.Serialize(ref writer, value.Address, options);
-        writer.Write(value.Port);
+        buffer.WriteArrayHeader(2);
+        state.Enter();
+        _address.Serialize(ref buffer, ref state, value.Address);
+        state.Exit();
+        buffer.WriteInt32(value.Port);
     }
 
-    public IPEndPoint? Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+    public void Deserialize(ref TReadBuffer buffer, ref DeserializeState state, ref IPEndPoint? value)
     {
-        if (reader.TryReadNil())
+        if (buffer.TryReadNil())
         {
-            return null;
+            value = null;
+            return;
         }
 
-        int fieldCount = reader.ReadArrayHeader();
+        int fieldCount = buffer.ReadArrayHeader(ref state);
         if (fieldCount < 2)
         {
             throw new MessagePackSerializationException($"Expected at least 2 fields for IPEndPoint. Found {fieldCount}.");
         }
 
-        IPAddress? address = IPAddressFormatter.Instance.Deserialize(ref reader, options);
-        int port = reader.ReadInt32();
+        IPAddress? address = null;
+        state.Enter();
+        _address.Deserialize(ref buffer, ref state, ref address);
+        state.Exit();
+        int port = buffer.ReadInt32();
 
         for (int i = 2; i < fieldCount; i++)
         {
-            reader.Skip();
+            buffer.Skip();
         }
 
-        return address is null
+        value = address is null
             ? throw new MessagePackSerializationException("Expected non-null IPAddress for IPEndPoint.")
             : new IPEndPoint(address, port);
     }

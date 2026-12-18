@@ -9,6 +9,12 @@
     <Platform Name="ARM64" />
     <Platform Name="x64" />
   </Configurations>
+  <!-- The Native AOT smoke test (not packed, not a unit-test project) references the cross-platform build of
+       GameshowPro.Common, so it is left out of the Windows solution configurations, like the Blazor projects. -->
+  <Project Path="GameshowPro.Common.AotSmoke/GameshowPro.Common.AotSmoke.csproj">
+    <Build Solution="DebugWindows|*" Project="false" />
+    <Build Solution="ReleaseWindows|*" Project="false" />
+  </Project>
   <Project Path="GameshowPro.Common.JsonNet/GameshowPro.Common.JsonNet.csproj">
     <Platform Solution="*|ARM32" Project="ARM32" />
     <Platform Solution="*|ARM64" Project="ARM64" />

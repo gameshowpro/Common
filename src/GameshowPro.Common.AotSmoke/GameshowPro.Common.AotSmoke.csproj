@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Native AOT smoke test for GameshowPro.Common's MessagePack support. Not a package and not a unit-test project: CI publishes
+    it with Native AOT and runs the executable, which round-trips Common's types through GspMessagePack.AotOptions, compares the
+    bytes with the MessagePack 3 golden values, and exits non-zero on any difference. Publishing fails on any trimming or AOT
+    warning. It references the cross-platform build of GameshowPro.Common only, so the solution leaves it out of the Windows
+    configurations.
+
+      dotnet publish src/GameshowPro.Common.AotSmoke -c Release -r win-x64
+      src/GameshowPro.Common.AotSmoke/bin/Release/net11.0/win-x64/publish/GameshowPro.Common.AotSmoke.exe
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>15.0</LangVersion>
+    <RootNamespace>GameshowPro.Common.AotSmoke</RootNamespace>
+    <Configurations>Debug;Release;DebugWindows;ReleaseWindows</Configurations>
+    <OutputPath>bin\$(Configuration)</OutputPath>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PublishAot>true</PublishAot>
+    <!-- Report each trimming/AOT warning where it arises, rather than one summary warning per assembly. -->
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GameshowPro.Common\GameshowPro.Common.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The same golden bytes, and the same nullable-helper formatter, as the unit tests. -->
+    <Compile Include="..\GameshowPro.Common.Test\MessagePackGoldenHex.cs" Link="Shared\MessagePackGoldenHex.cs" />
+    <Compile Include="..\GameshowPro.Common.Test\NullableSequence.cs" Link="Shared\NullableSequence.cs" />
+  </ItemGroup>
+</Project>

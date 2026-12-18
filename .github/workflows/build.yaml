@@ -65,6 +65,17 @@ jobs:
     - name: Run tests
       run: dotnet test $env:SLN_PATH -c ${{ matrix.package.configuration }}
 
+    # Native AOT smoke test: publish a small executable that round-trips Common's MessagePack types through the AOT options
+    # and checks the bytes against the golden values. Publishing fails on any trimming or AOT warning; the run fails on any
+    # difference. The cross-platform leg only: the smoke test references the cross-platform build of GameshowPro.Common.
+    - name: Publish Native AOT smoke test
+      if: matrix.package.configuration == 'Release'
+      run: dotnet publish .\src\GameshowPro.Common.AotSmoke\GameshowPro.Common.AotSmoke.csproj -c Release -r win-x64 -o .\aot-smoke
+
+    - name: Run Native AOT smoke test
+      if: matrix.package.configuration == 'Release'
+      run: .\aot-smoke\GameshowPro.Common.AotSmoke.exe
+
     - name: Build packages
       run: |
         dotnet pack $env:SLN_PATH --output ${{env.PUBLISH_PATH}} -c ${{ matrix.package.configuration }}

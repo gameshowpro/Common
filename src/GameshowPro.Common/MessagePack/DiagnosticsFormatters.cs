@@ -1,96 +1,117 @@
 namespace GameshowPro.Common.MessagePack;
+// MsgPack104: these formatters own their wire form, which MessagePack 3 peers (and non-.NET emitters) write and read byte for
+// byte. Strings are written and read directly so that an application's string formatter cannot change that form.
+#pragma warning disable MsgPack104
 
 /// <summary>
-/// Serializes <see cref="AssemblyName"/> as its display name string.
+/// Serializes <see cref="AssemblyName"/> as its display name string, or nil.
 /// </summary>
-public sealed class AssemblyNameFormatter : IMessagePackFormatter<AssemblyName?>
+public sealed partial class AssemblyNameFormatter<TWriteBuffer, TReadBuffer> : IMessagePackFormatter<TWriteBuffer, TReadBuffer, AssemblyName?>
 {
-    public static readonly AssemblyNameFormatter Instance = new();
-
-    private AssemblyNameFormatter()
+    public void Initialize(MessagePackFormatterResolver resolver)
     {
     }
 
-    public void Serialize(ref MessagePackWriter writer, AssemblyName? value, MessagePackSerializerOptions options)
+    public void Serialize(ref TWriteBuffer buffer, ref SerializeState state, AssemblyName? value)
     {
         if (value is null)
         {
-            writer.WriteNil();
+            buffer.WriteNil();
             return;
         }
 
-        writer.Write(value.FullName ?? value.Name);
+        buffer.WriteString(value.FullName ?? value.Name);
     }
 
-    public AssemblyName? Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+    public void Deserialize(ref TReadBuffer buffer, ref DeserializeState state, ref AssemblyName? value)
     {
-        if (reader.TryReadNil())
+        if (buffer.TryReadNil())
         {
-            return null;
+            value = null;
+            return;
         }
 
-        string? displayName = reader.ReadString();
-        return string.IsNullOrWhiteSpace(displayName)
+        string? displayName = buffer.ReadString();
+        value = string.IsNullOrWhiteSpace(displayName)
             ? throw new MessagePackSerializationException("Expected a valid AssemblyName display string.")
             : new AssemblyName(displayName);
     }
 }
 
 /// <summary>
-/// Serializes exceptions into a safe DTO shape: class name, message, stack trace, and inner exception.
+/// Serializes exceptions into a safe DTO shape: [class name, message, stack trace, inner exception], or nil.
+/// Reading produces an <see cref="ExceptionFormatter.FormattedException"/>; extra trailing elements are skipped.
 /// </summary>
-public sealed class ExceptionFormatter : IMessagePackFormatter<Exception?>
+public sealed partial class ExceptionFormatter<TWriteBuffer, TReadBuffer> : IMessagePackFormatter<TWriteBuffer, TReadBuffer, Exception?>
 {
-    public static readonly ExceptionFormatter Instance = new();
-
-    private ExceptionFormatter()
+    public void Initialize(MessagePackFormatterResolver resolver)
     {
     }
 
-    public void Serialize(ref MessagePackWriter writer, Exception? value, MessagePackSerializerOptions options)
+    public void Serialize(ref TWriteBuffer buffer, ref SerializeState state, Exception? value)
     {
         if (value is null)
         {
-            writer.WriteNil();
+            buffer.WriteNil();
             return;
         }
 
-        writer.WriteArrayHeader(4);
-        writer.Write(value.GetType().FullName ?? value.GetType().Name);
-        writer.Write(value.Message);
-        writer.Write(value.StackTrace);
-        Serialize(ref writer, value.InnerException, options);
+        buffer.WriteArrayHeader(4);
+        buffer.WriteString(value.GetType().FullName ?? value.GetType().Name);
+        buffer.WriteString(value.Message);
+        buffer.WriteString(value.StackTrace);
+        state.Enter();
+        Serialize(ref buffer, ref state, value.InnerException);
+        state.Exit();
     }
 
-    public Exception? Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+    public void Deserialize(ref TReadBuffer buffer, ref DeserializeState state, ref Exception? value)
     {
-        if (reader.TryReadNil())
+        if (buffer.TryReadNil())
         {
-            return null;
+            value = null;
+            return;
         }
 
-        int count = reader.ReadArrayHeader();
+        int count = buffer.ReadArrayHeader(ref state);
         if (count < 4)
         {
             throw new MessagePackSerializationException($"Expected at least 4 fields for Exception DTO. Found {count}.");
         }
 
-        string className = reader.ReadString() ?? nameof(Exception);
-        string message = reader.ReadString() ?? string.Empty;
-        string? stackTrace = reader.ReadString();
-        Exception? inner = Deserialize(ref reader, options);
+        string className = buffer.ReadString() ?? nameof(Exception);
+        string message = buffer.ReadString() ?? string.Empty;
+        string? stackTrace = buffer.ReadString();
+        Exception? inner = null;
+        state.Enter();
+        Deserialize(ref buffer, ref state, ref inner);
+        state.Exit();
 
         for (int i = 4; i < count; i++)
         {
-            reader.Skip();
+            buffer.Skip();
         }
 
-        return new FormattedException(className, message, stackTrace, inner);
+        value = new ExceptionFormatter.FormattedException(className, message, stackTrace, inner);
     }
+}
 
+/// <summary>
+/// Holds <see cref="FormattedException"/>, the exception that <see cref="ExceptionFormatter{TWriteBuffer, TReadBuffer}"/> reads.
+/// </summary>
+/// <remarks>
+/// The type keeps the name it had with MessagePack 3 (<c>ExceptionFormatter.FormattedException</c>), so code that catches it is
+/// unchanged, and a received exception that is sent on again carries the same class name as before.
+/// </remarks>
+public static class ExceptionFormatter
+{
+    /// <summary>An exception read from MessagePack: the original class name, message and stack trace, with its inner exception.</summary>
     public sealed class FormattedException : Exception
     {
+        /// <summary>The full name of the original exception type.</summary>
         public string ClassName { get; }
+
+        /// <summary>The stack trace of the original exception, if it had one.</summary>
         public string? CapturedStackTrace { get; }
 
         internal FormattedException(string className, string message, string? capturedStackTrace, Exception? innerException)

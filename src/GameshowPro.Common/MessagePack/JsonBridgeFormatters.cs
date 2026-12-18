@@ -1,162 +1,164 @@
 namespace GameshowPro.Common.MessagePack;
 
 /// <summary>
-/// Serializes <see cref="JsonNode"/> values as UTF-8 JSON binary payloads.
+/// Serializes <see cref="JsonNode"/> values as UTF-8 JSON in a MessagePack bin, or nil.
 /// </summary>
-public sealed class JsonNodeFormatter : IMessagePackFormatter<JsonNode?>
+public sealed partial class JsonNodeFormatter<TWriteBuffer, TReadBuffer> : IMessagePackFormatter<TWriteBuffer, TReadBuffer, JsonNode?>
 {
-    public static readonly JsonNodeFormatter Instance = new();
-
-    private JsonNodeFormatter()
+    public void Initialize(MessagePackFormatterResolver resolver)
     {
     }
 
-    public void Serialize(ref MessagePackWriter writer, JsonNode? value, MessagePackSerializerOptions options)
+    public void Serialize(ref TWriteBuffer buffer, ref SerializeState state, JsonNode? value)
     {
         if (value is null)
         {
-            writer.WriteNil();
+            buffer.WriteNil();
             return;
         }
 
-        Utf8JsonPayload.WriteNode(ref writer, value);
+        buffer.WriteBinary(Utf8JsonPayload.Encode(value).WrittenSpan);
     }
 
-    public JsonNode? Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+    public void Deserialize(ref TReadBuffer buffer, ref DeserializeState state, ref JsonNode? value)
     {
-        if (reader.TryReadNil())
+        if (buffer.TryReadNil())
         {
-            return null;
+            value = null;
+            return;
         }
 
-        ReadOnlySequence<byte> bytes = Utf8JsonPayload.ReadRequiredBytes(ref reader, nameof(JsonNode));
-        return Utf8JsonPayload.ParseNode(bytes);
+        value = Utf8JsonPayload.ParseNode(Utf8JsonPayload.RequireBytes(buffer.ReadBinary(), nameof(JsonNode)));
     }
 }
 
 /// <summary>
-/// Serializes <see cref="JsonObject"/> values as UTF-8 JSON binary payloads.
+/// Serializes <see cref="JsonObject"/> values as UTF-8 JSON in a MessagePack bin, or nil.
 /// </summary>
-public sealed class JsonObjectFormatter : IMessagePackFormatter<JsonObject?>
+public sealed partial class JsonObjectFormatter<TWriteBuffer, TReadBuffer> : IMessagePackFormatter<TWriteBuffer, TReadBuffer, JsonObject?>
 {
-    public static readonly JsonObjectFormatter Instance = new();
-
-    private JsonObjectFormatter()
+    public void Initialize(MessagePackFormatterResolver resolver)
     {
     }
 
-    public void Serialize(ref MessagePackWriter writer, JsonObject? value, MessagePackSerializerOptions options)
-    {
-        JsonNodeFormatter.Instance.Serialize(ref writer, value, options);
-    }
-
-    public JsonObject? Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
-    {
-        if (reader.TryReadNil())
-        {
-            return null;
-        }
-
-        ReadOnlySequence<byte> bytes = Utf8JsonPayload.ReadRequiredBytes(ref reader, nameof(JsonObject));
-        JsonNode node = Utf8JsonPayload.ParseNode(bytes);
-        return node is not JsonObject jsonObject ? throw new MessagePackSerializationException("Expected JSON object payload.") : jsonObject;
-    }
-}
-
-/// <summary>
-/// Serializes <see cref="JsonArray"/> values as UTF-8 JSON binary payloads.
-/// </summary>
-public sealed class JsonArrayFormatter : IMessagePackFormatter<JsonArray?>
-{
-    public static readonly JsonArrayFormatter Instance = new();
-
-    private JsonArrayFormatter()
-    {
-    }
-
-    public void Serialize(ref MessagePackWriter writer, JsonArray? value, MessagePackSerializerOptions options)
-    {
-        JsonNodeFormatter.Instance.Serialize(ref writer, value, options);
-    }
-
-    public JsonArray? Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
-    {
-        if (reader.TryReadNil())
-        {
-            return null;
-        }
-
-        ReadOnlySequence<byte> bytes = Utf8JsonPayload.ReadRequiredBytes(ref reader, nameof(JsonArray));
-        JsonNode node = Utf8JsonPayload.ParseNode(bytes);
-        return node is not JsonArray jsonArray ? throw new MessagePackSerializationException("Expected JSON array payload.") : jsonArray;
-    }
-}
-
-/// <summary>
-/// Serializes <see cref="JsonDocument"/> values as UTF-8 JSON binary payloads.
-/// </summary>
-public sealed class JsonDocumentFormatter : IMessagePackFormatter<JsonDocument?>
-{
-    public static readonly JsonDocumentFormatter Instance = new();
-
-    private JsonDocumentFormatter()
-    {
-    }
-
-    public void Serialize(ref MessagePackWriter writer, JsonDocument? value, MessagePackSerializerOptions options)
+    public void Serialize(ref TWriteBuffer buffer, ref SerializeState state, JsonObject? value)
     {
         if (value is null)
         {
-            writer.WriteNil();
+            buffer.WriteNil();
             return;
         }
 
-        Utf8JsonPayload.WriteDocument(ref writer, value);
+        buffer.WriteBinary(Utf8JsonPayload.Encode(value).WrittenSpan);
     }
 
-    public JsonDocument? Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+    public void Deserialize(ref TReadBuffer buffer, ref DeserializeState state, ref JsonObject? value)
     {
-        if (reader.TryReadNil())
+        if (buffer.TryReadNil())
         {
-            return null;
+            value = null;
+            return;
         }
 
-        ReadOnlySequence<byte> bytes = Utf8JsonPayload.ReadRequiredBytes(ref reader, nameof(JsonDocument));
-        return Utf8JsonPayload.ParseDocument(bytes);
+        JsonNode node = Utf8JsonPayload.ParseNode(Utf8JsonPayload.RequireBytes(buffer.ReadBinary(), nameof(JsonObject)));
+        value = node as JsonObject ?? throw new MessagePackSerializationException("Expected JSON object payload.");
     }
 }
 
 /// <summary>
-/// Serializes <see cref="JsonElement"/> values as UTF-8 JSON binary payloads.
+/// Serializes <see cref="JsonArray"/> values as UTF-8 JSON in a MessagePack bin, or nil.
 /// </summary>
-public sealed class JsonElementFormatter : IMessagePackFormatter<JsonElement?>
+public sealed partial class JsonArrayFormatter<TWriteBuffer, TReadBuffer> : IMessagePackFormatter<TWriteBuffer, TReadBuffer, JsonArray?>
 {
-    public static readonly JsonElementFormatter Instance = new();
-
-    private JsonElementFormatter()
+    public void Initialize(MessagePackFormatterResolver resolver)
     {
     }
 
-    public void Serialize(ref MessagePackWriter writer, JsonElement? value, MessagePackSerializerOptions options)
+    public void Serialize(ref TWriteBuffer buffer, ref SerializeState state, JsonArray? value)
     {
         if (value is null)
         {
-            writer.WriteNil();
+            buffer.WriteNil();
             return;
         }
 
-        Utf8JsonPayload.WriteElement(ref writer, value.Value);
+        buffer.WriteBinary(Utf8JsonPayload.Encode(value).WrittenSpan);
     }
 
-    public JsonElement? Deserialize(ref MessagePackReader reader, MessagePackSerializerOptions options)
+    public void Deserialize(ref TReadBuffer buffer, ref DeserializeState state, ref JsonArray? value)
     {
-        if (reader.TryReadNil())
+        if (buffer.TryReadNil())
         {
-            return null;
+            value = null;
+            return;
         }
 
-        ReadOnlySequence<byte> bytes = Utf8JsonPayload.ReadRequiredBytes(ref reader, nameof(JsonElement));
-        using JsonDocument document = Utf8JsonPayload.ParseDocument(bytes);
-        return document.RootElement.Clone();
+        JsonNode node = Utf8JsonPayload.ParseNode(Utf8JsonPayload.RequireBytes(buffer.ReadBinary(), nameof(JsonArray)));
+        value = node as JsonArray ?? throw new MessagePackSerializationException("Expected JSON array payload.");
+    }
+}
+
+/// <summary>
+/// Serializes <see cref="JsonDocument"/> values as UTF-8 JSON in a MessagePack bin, or nil. The caller disposes the document read.
+/// </summary>
+public sealed partial class JsonDocumentFormatter<TWriteBuffer, TReadBuffer> : IMessagePackFormatter<TWriteBuffer, TReadBuffer, JsonDocument?>
+{
+    public void Initialize(MessagePackFormatterResolver resolver)
+    {
+    }
+
+    public void Serialize(ref TWriteBuffer buffer, ref SerializeState state, JsonDocument? value)
+    {
+        if (value is null)
+        {
+            buffer.WriteNil();
+            return;
+        }
+
+        buffer.WriteBinary(Utf8JsonPayload.Encode(value.RootElement).WrittenSpan);
+    }
+
+    public void Deserialize(ref TReadBuffer buffer, ref DeserializeState state, ref JsonDocument? value)
+    {
+        if (buffer.TryReadNil())
+        {
+            value = null;
+            return;
+        }
+
+        value = Utf8JsonPayload.ParseDocument(Utf8JsonPayload.RequireBytes(buffer.ReadBinary(), nameof(JsonDocument)));
+    }
+}
+
+/// <summary>
+/// Serializes <see cref="Nullable{JsonElement}"/> values as UTF-8 JSON in a MessagePack bin, or nil.
+/// </summary>
+public sealed partial class JsonElementFormatter<TWriteBuffer, TReadBuffer> : IMessagePackFormatter<TWriteBuffer, TReadBuffer, JsonElement?>
+{
+    public void Initialize(MessagePackFormatterResolver resolver)
+    {
+    }
+
+    public void Serialize(ref TWriteBuffer buffer, ref SerializeState state, JsonElement? value)
+    {
+        if (value is null)
+        {
+            buffer.WriteNil();
+            return;
+        }
+
+        buffer.WriteBinary(Utf8JsonPayload.Encode(value.Value).WrittenSpan);
+    }
+
+    public void Deserialize(ref TReadBuffer buffer, ref DeserializeState state, ref JsonElement? value)
+    {
+        if (buffer.TryReadNil())
+        {
+            value = null;
+            return;
+        }
+
+        using JsonDocument document = Utf8JsonPayload.ParseDocument(Utf8JsonPayload.RequireBytes(buffer.ReadBinary(), nameof(JsonElement)));
+        value = document.RootElement.Clone();
     }
 }
