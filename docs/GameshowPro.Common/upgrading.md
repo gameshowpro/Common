@@ -149,6 +149,12 @@ builder.Services.AddSignalR().AddMessagePackProtocol(HubOptions);
 
 Common's MessagePack support works in Native AOT and trimmed applications. Use `GspMessagePack.AotOptions`, or `CreateAotOptions(...)` with your factories, which are built on `MessagePackFormatterFactory.DefaultAot`. The JIT members (`Options`, `CreateOptions`, `CreateTypelessOptions` and the matching resolver and factory methods) carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, so the trimming and AOT analyzers report a call to them. Under `DefaultAot`, a type used only as the root of a call, such as `List<Person>`, needs `[MessagePackSerializable(typeof(List<Person>))]` on a partial class. Typeless and types without attributes are not available on Native AOT.
 
+Common 1.x hid its own trimming and AOT warnings. Common 2.0 reports them on the members that need reflection, so a trimmed or Native AOT application now gets a warning where it calls one of these. An application that does not trim or publish for Native AOT sees no change.
+
+- `SystemTextJsonUtils.DefaultJsonSerializerOptions`, `SystemTextJsonUtils.Persistence`, `TypedObjectConverter` and `TypeAliasRegistry.ResolveType` carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`. Pass a source-generated `JsonTypeInfo<T>` to the `SystemTextJsonUtils.Persist` and `Depersist` overloads that accept one; those no longer warn.
+- `Utils.RelaunchAsAdministrator` carries `[RequiresAssemblyFiles]`: in a single-file application the calling assembly has no file to relaunch.
+- The `Type` receiver of `IsRecordType()` carries `[DynamicallyAccessedMembers(PublicMethods)]`, so a `Type` from an unannotated source produces a trimming warning at the call.
+
 ## 1.7
 
 `GameshowPro.Common.Windows` moves to MahApps.Metro 3.0.0 and ControlzEx 7.0.4. The cross-platform packages are unaffected.
