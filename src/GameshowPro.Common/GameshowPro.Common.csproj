@@ -60,11 +60,7 @@
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <OutputPath>bin\$(Configuration)</OutputPath>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!--
-      AOT/linker diagnostics below are intentionally suppressed for dynamic JSON/reflection paths
-      and single-file/WPF generated code that this library deliberately supports.
-    -->
-    <NoWarn>$(NoWarn);1591;IL2026;IL2055;IL2057;IL2070;IL2072;IL3000;IL3050</NoWarn>
+    <NoWarn>$(NoWarn);1591</NoWarn>
     <AllowedOutputExtensionsInPackageBuildOutputFolder>$(AllowedOutputExtensionsInPackageBuildOutputFolder);.xml</AllowedOutputExtensionsInPackageBuildOutputFolder>
     <RepositoryUrl>https://github.com/gameshowpro/Common</RepositoryUrl>
     <PackageProjectUrl>https://github.com/gameshowpro/Common</PackageProjectUrl>
@@ -72,8 +68,13 @@
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'ReleaseWindows' OR '$(Configuration)' == 'DebugWindows'">
-    <!-- WPF-generated helper code emits linker diagnostics we cannot annotate directly. -->
-    <NoWarn>$(NoWarn);IL2067;IL2075</NoWarn>
+    <!--
+      WPF's XAML compiler generates code (obj/*/*.g.cs) that calls Delegate.CreateDelegate and reflects over types, and that
+      code cannot be annotated. WPF itself is not trimmable, so these diagnostics are not actionable for the Windows
+      package. The cross-platform configurations (Debug and Release) build the shared code without any IL suppression, so
+      trimming and AOT warnings in shared code are still caught there.
+    -->
+    <NoWarn>$(NoWarn);IL2026;IL2067;IL2075</NoWarn>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Debug' OR '$(Configuration)' == 'DebugWindows'">
     <DebugSymbols>true</DebugSymbols>

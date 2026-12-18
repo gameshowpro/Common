@@ -131,6 +131,8 @@ public static class TypeAliasRegistry
     /// <summary>
     /// Resolve a persisted alias (or legacy assembly-qualified name) to a CLR type.
     /// </summary>
+    [RequiresUnreferencedCode("Resolving an alias can construct generic types over runtime-resolved types and can load a type by name, which the trimmer cannot analyze.")]
+    [RequiresDynamicCode("Resolving an alias can construct generic types over runtime-resolved types.")]
     public static Type ResolveType(string persistedTypeName)
     {
         if (string.IsNullOrWhiteSpace(persistedTypeName))
@@ -187,6 +189,8 @@ public static class TypeAliasRegistry
         return genericDefinition == typeof(ImmutableDictionary<,>) && IsKnownSupportedType(args[0]) && IsKnownSupportedType(args[1]);
     }
 
+    [RequiresUnreferencedCode("Resolving an alias can construct generic types over runtime-resolved types and can load a type by name, which the trimmer cannot analyze.")]
+    [RequiresDynamicCode("Resolving an alias can construct generic types over runtime-resolved types.")]
     private static bool TryParseAlias(string input, [NotNullWhen(true)] out Type? type)
     {
         int index = 0;
@@ -199,6 +203,8 @@ public static class TypeAliasRegistry
         return parsed;
     }
 
+    [RequiresUnreferencedCode("Resolving an alias can construct generic types over runtime-resolved types and can load a type by name, which the trimmer cannot analyze.")]
+    [RequiresDynamicCode("Resolving an alias can construct generic types over runtime-resolved types.")]
     private static bool TryParseAlias(string input, ref int index, [NotNullWhen(true)] out Type? type)
     {
         int tokenStart = index;
@@ -262,6 +268,7 @@ public static class TypeAliasRegistry
         return false;
     }
 
+    [RequiresUnreferencedCode("Resolving an alias can construct generic types over runtime-resolved types and can load a type by name, which the trimmer cannot analyze.")]
     [RequiresDynamicCode("Constructing closed generic nullable types may require runtime code generation.")]
     private static bool ParseNullable(string input, ref int index, [NotNullWhen(true)] out Type? type)
     {
@@ -281,6 +288,7 @@ public static class TypeAliasRegistry
         return true;
     }
 
+    [RequiresUnreferencedCode("Resolving an alias can construct generic types over runtime-resolved types and can load a type by name, which the trimmer cannot analyze.")]
     [RequiresDynamicCode("Constructing closed generic collection types may require runtime code generation.")]
     private static bool ParseSingleArgGeneric(string input, ref int index, Type genericDefinition, [NotNullWhen(true)] out Type? type)
     {
@@ -294,6 +302,7 @@ public static class TypeAliasRegistry
         return true;
     }
 
+    [RequiresUnreferencedCode("Resolving an alias can construct generic types over runtime-resolved types and can load a type by name, which the trimmer cannot analyze.")]
     [RequiresDynamicCode("Constructing closed generic dictionary types may require runtime code generation.")]
     private static bool ParseDictionary(string input, ref int index, [NotNullWhen(true)] out Type? type)
     {
@@ -321,6 +330,8 @@ public static class TypeAliasRegistry
         return true;
     }
 
+    [RequiresUnreferencedCode("Resolving an alias can construct generic types over runtime-resolved types and can load a type by name, which the trimmer cannot analyze.")]
+    [RequiresDynamicCode("Resolving an alias can construct generic types over runtime-resolved types.")]
     private static bool ParseEnum(string input, ref int index, [NotNullWhen(true)] out Type? type)
     {
         if (!TryParseAlias(input, ref index, out Type? enumType) || !enumType.IsEnum)
@@ -333,6 +344,8 @@ public static class TypeAliasRegistry
         return true;
     }
 
+    [RequiresUnreferencedCode("Resolving an alias can construct generic types over runtime-resolved types and can load a type by name, which the trimmer cannot analyze.")]
+    [RequiresDynamicCode("Resolving an alias can construct generic types over runtime-resolved types.")]
     private static bool ParseRuntimeType(string input, ref int index, [NotNullWhen(true)] out Type? type)
     {
         int payloadStart = index;

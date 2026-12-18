@@ -14,6 +14,8 @@ public class Persistence : IPersistence
     /// <param name="cancellationToken">Optional cancellation token.</param>
     /// <returns>The deserialized instance, or null when deserialization failed.</returns>
     /// <remarks>Docs added by AI.</remarks>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Instances are only obtained through SystemTextJsonUtils.Persistence, whose getter is annotated.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Instances are only obtained through SystemTextJsonUtils.Persistence, whose getter is annotated.")]
     public async Task<T?> Depersist<T>(string? path, bool rethrowDeserializationExceptions, bool renameFailedFiles, ILogger? logger, CancellationToken? cancellationToken) where T : new()
         => await SystemTextJsonUtils.Depersist<T>(path, rethrowDeserializationExceptions, renameFailedFiles, null, logger, cancellationToken);
 
@@ -26,33 +28,50 @@ public class Persistence : IPersistence
     /// <param name="logger">Optional logger for diagnostics.</param>
     /// <param name="cancellationToken">Optional cancellation token.</param>
     /// <remarks>Docs added by AI.</remarks>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Instances are only obtained through SystemTextJsonUtils.Persistence, whose getter is annotated.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Instances are only obtained through SystemTextJsonUtils.Persistence, whose getter is annotated.")]
     public Task Persist<T>(T obj, string? path, ILogger? logger, CancellationToken? cancellationToken)
         => SystemTextJsonUtils.Persist(obj, path, null, logger, cancellationToken);
 }
 
-[RequiresUnreferencedCode("SystemTextJsonUtils uses runtime JSON metadata resolution for dynamic scenarios.")]
-[RequiresDynamicCode("SystemTextJsonUtils uses runtime JSON metadata resolution for dynamic scenarios.")]
 public static partial class SystemTextJsonUtils
 {
     /// <summary>
     /// The default <see cref="JsonSerializerOptions"/> used for serialization and deserialization. This can also be used as the basis of custom options.
     /// </summary>
-    public static JsonSerializerOptions DefaultJsonSerializerOptions { get; } = new()
+    /// <remarks>
+    /// These options use reflection-based converters. To avoid the trimming and Native AOT warnings, pass a source-generated
+    /// <see cref="JsonTypeInfo{T}"/> to the overloads that accept one, rather than using these options.
+    /// </remarks>
+    public static JsonSerializerOptions DefaultJsonSerializerOptions
     {
-        PropertyNameCaseInsensitive = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.Never,
-        WriteIndented = true,
-        TypeInfoResolver = new OptInResolver<DataMemberAttribute>()
-    };
+        [RequiresUnreferencedCode("The default options use reflection-based converters. Pass a source-generated JsonTypeInfo to the overloads that accept one instead.")]
+        [RequiresDynamicCode("The default options use converters that construct types at run time. Pass a source-generated JsonTypeInfo to the overloads that accept one instead.")]
+        get => s_defaultJsonSerializerOptions.Value;
+    }
 
-    static SystemTextJsonUtils()
+    // Created on first use so that the type's static initialization does not touch the reflection-based converters.
+    // A method group is used because a lambda would not carry the Requires* annotations.
+    private static readonly Lazy<JsonSerializerOptions> s_defaultJsonSerializerOptions = new(CreateDefaultOptionsUnannotated);
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Only reached through DefaultJsonSerializerOptions, whose getter is annotated.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Only reached through DefaultJsonSerializerOptions, whose getter is annotated.")]
+    private static JsonSerializerOptions CreateDefaultOptionsUnannotated()
     {
-        DefaultJsonSerializerOptions.Converters.Add(new FlexibleJsonConstructorConverterFactory());
-        DefaultJsonSerializerOptions.Converters.Add(new TypedObjectConverter());
-        DefaultJsonSerializerOptions.Converters.Add(new JsonConverters.TypeConverter());
-        DefaultJsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
-        DefaultJsonSerializerOptions.Converters.Add(new IpAddressConverter());
+        JsonSerializerOptions options = new()
+        {
+            PropertyNameCaseInsensitive = true,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+            WriteIndented = true,
+            TypeInfoResolver = new OptInResolver<DataMemberAttribute>()
+        };
+        options.Converters.Add(new FlexibleJsonConstructorConverterFactory());
+        options.Converters.Add(new TypedObjectConverter());
+        options.Converters.Add(new JsonConverters.TypeConverter());
+        options.Converters.Add(new JsonStringEnumConverter());
+        options.Converters.Add(new IpAddressConverter());
+        return options;
     }
 
     /// <summary>
@@ -235,7 +254,17 @@ public static partial class SystemTextJsonUtils
     public static async Task Persist<T>(T obj, Stream stream, JsonTypeInfo<T> jsonTypeInfo, CancellationToken? cancellationToken)
         => await JsonSerializer.SerializeAsync(stream, obj, jsonTypeInfo, cancellationToken ?? default);
 
-    public static Persistence Persistence { get; } = new();
+    private static readonly Persistence s_persistence = new();
+
+    /// <summary>
+    /// A System.Text.Json implementation of <see cref="IPersistence"/> that uses <see cref="DefaultJsonSerializerOptions"/>.
+    /// </summary>
+    public static Persistence Persistence
+    {
+        [RequiresUnreferencedCode("The returned object serializes with reflection-based converters. Use the overloads that accept a source-generated JsonTypeInfo instead.")]
+        [RequiresDynamicCode("The returned object serializes with converters that construct types at run time. Use the overloads that accept a source-generated JsonTypeInfo instead.")]
+        get => s_persistence;
+    }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Successfully deserialized from {path}")]
     private static partial void LogDeserializedFromPath(this ILogger logger, string path);
